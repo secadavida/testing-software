@@ -1,0 +1,120 @@
+openapi: 3.1.1
+info:
+  title: Propinas y división de cuenta (Grupo 14)
+  version: 1.0.0
+  description: >
+    Calcula la propina y reparte una cuenta entre los comensales, en partes iguales o según el consumo.
+    Todos los importes se redondean a dos decimales (mitad hacia arriba). Si por el redondeo la suma de los
+    pagos no coincide con el total, la diferencia se suma o se resta al pago del primer comensal.
+paths:
+  /propinas/opciones:
+    get:
+      summary: Porcentajes ofrecidos y límites de los datos
+      responses:
+        "200": {description: Opciones, content: {application/json: {schema: {$ref: "#/components/schemas/Opciones"}}}}
+  /repartos/iguales:
+    post:
+      summary: Repartir en partes iguales (RF-03, RF-05, RF-11)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/PeticionIguales"}}}
+      responses:
+        "201":
+          description: Reparto creado
+          headers: {Location: {schema: {type: string}, description: "/repartos/{id}"}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/Reparto"}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+  /repartos/consumo:
+    post:
+      summary: Repartir según el consumo de cada comensal (RF-05, RF-07, RF-12, RF-13)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/PeticionConsumo"}}}
+      responses:
+        "201":
+          description: Reparto creado
+          headers: {Location: {schema: {type: string}, description: "/repartos/{id}"}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/Reparto"}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+  /repartos:
+    get:
+      summary: Repartos de la sesión, en orden de creación
+      responses:
+        "200": {description: Lista, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Reparto"}}}}}
+  /repartos/{id}:
+    get:
+      summary: Un reparto de la sesión (RF-16)
+      parameters: [{name: id, in: path, required: true, schema: {type: integer, minimum: 1}}]
+      responses:
+        "200": {description: El reparto, content: {application/json: {schema: {$ref: "#/components/schemas/Reparto"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /sesion:
+    get:
+      summary: Cuántas cuentas se repartieron en la sesión (RF-18)
+      responses:
+        "200": {description: Resumen, content: {application/json: {schema: {$ref: "#/components/schemas/Sesion"}}}}
+    delete:
+      summary: Inicia una sesión nueva (borra los repartos y reinicia los identificadores)
+      responses:
+        "204": {description: Sesión reiniciada}
+components:
+  responses:
+    Error:
+      description: Error
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+  schemas:
+    PeticionIguales:
+      type: object
+      required: [cuenta, porcentaje_propina, comensales]
+      properties:
+        cuenta: {type: number, exclusiveMinimum: 0, maximum: 1000000000, description: "Al redondear a 2 decimales debe ser >= 0.01"}
+        porcentaje_propina: {type: number, minimum: 0, maximum: 50, description: "0, 10, 15, 20 u otro valor personalizado"}
+        comensales: {type: integer, minimum: 1, maximum: 50}
+    PeticionConsumo:
+      type: object
+      required: [consumos, porcentaje_propina]
+      properties:
+        consumos:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {type: number, exclusiveMinimum: 0, maximum: 1000000000}
+          description: "El consumo i-ésimo es del comensal i"
+        porcentaje_propina: {type: number, minimum: 0, maximum: 50}
+    Reparto:
+      type: object
+      required: [id, tipo, cuenta, porcentaje_propina, propina, total, comensales, pagos, ajuste_redondeo]
+      additionalProperties: false
+      properties:
+        id: {type: integer, minimum: 1}
+        tipo: {type: string, enum: [iguales, consumo]}
+        cuenta: {type: number}
+        porcentaje_propina: {type: number}
+        propina: {type: number}
+        total: {type: number}
+        comensales: {type: integer}
+        pagos:
+          type: array
+          items:
+            type: object
+            required: [comensal, pago]
+            properties: {comensal: {type: integer}, pago: {type: number}}
+        ajuste_redondeo: {type: number, description: "Diferencia sumada al pago del primer comensal (RF-15)"}
+    Opciones:
+      type: object
+      properties:
+        porcentajes_sugeridos: {type: array, items: {type: integer}}
+        porcentaje_personalizado: {type: object, properties: {minimo: {type: integer}, maximo: {type: integer}}}
+        comensales: {type: object, properties: {minimo: {type: integer}, maximo: {type: integer}}}
+    Sesion:
+      type: object
+      required: [cuentas_repartidas]
+      properties: {cuentas_repartidas: {type: integer, minimum: 0}}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        campo: {type: string, description: "Campo que causó el error (por ejemplo cuenta o consumos[2])"}
