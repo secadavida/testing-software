@@ -1,128 +1,65 @@
-# Plan de Pruebas — Grupo 14: Propinas y división de cuenta (borrador Google Docs)
+# Plan de Pruebas — Grupo 14: Propinas y división de cuenta
 
-Fuentes: `docs/Grupo_14-propinas-y-division-de-cuenta.pdf` (RF-01–RF-18), `docs/Sesion07_arquitectura_entorno_primer_script.ipynb`, `PRD.md` (Parte 1), `tickets/fase-0-ticket.md`.
-Contrato de referencia: inferido del PRD Fase 0 + `old-reference/src/propinas_api.py` (a congelar en `docs/Contrato_API_Fase0.md`).
+**Asignatura:** Testing de Software · **Grupo:** 14 · **Fecha:** diciembre de 2026
+**Sistema bajo prueba:** aplicación «Propinas y división de cuenta» (especificación en `docs/Grupo_14-propinas-y-division-de-cuenta.pdf`, requisitos RF-01 a RF-18).
+**Referencias de trabajo:** Sesión 07, *Arquitectura de Selenium 4, entorno y primer script*; Sesión 10, *Testing de APIs: guía de aprendizaje desde cero*; contrato de la API congelado en la Fase 0 (`docs/Contrato_API_Fase0.md`).
 
 ## 1. Objetivo y alcance
 
-**Objetivo:** verificar que el cálculo de propina y reparto (RF-10–RF-15), las validaciones con reintento (RF-02/RF-04/RF-06/RF-09), la presentación de resultados (RF-16) y el menú/salida (RF-01/RF-17/RF-18) cumplen el PDF.
+El propósito de este plan es comprobar que la aplicación hace bien las cuentas y trata bien al usuario. Dicho de forma más concreta: que la propina y el reparto se calculan según lo especificado, que cualquier entrada incorrecta se rechaza con un mensaje claro y pidiendo de nuevo el dato en lugar de romperse o de aceptar basura, que los resultados se presentan con el formato esperado y que el menú y el cierre de la sesión se comportan como describe el documento del Grupo 14.
 
-**Dentro del alcance (RF-01–RF-18):**
+Para no perder de vista ningún requisito, los dieciocho requisitos funcionales se han organizado en tres bloques. El primero es el de menú y navegación: la bienvenida con el menú inicial de tres opciones (RF-01), el tratamiento de una opción inexistente, que debe mostrar un error y volver a pedir la opción (RF-02), el regreso automático al menú después de mostrar cada resultado (RF-17) y el contador de cuentas repartidas durante la sesión con su mensaje de despedida (RF-18). El segundo bloque es el de entradas y validación, que es donde la aplicación conversa con el usuario: la petición del valor de la cuenta en el reparto en partes iguales (RF-03), la comprobación de que la cuenta y cada consumo sean números mayores que cero, con error y reintento en caso contrario (RF-04), la petición del número de comensales en ambas formas de reparto (RF-05), su validación como número entero entre 1 y 50 (RF-06), la petición del consumo de cada comensal, identificado por su número (RF-07), la oferta de porcentajes de propina del 0, 10, 15 y 20 por ciento junto con la opción de escribir un porcentaje personalizado (RF-08) y la validación de ese valor personalizado como número entre 0 y 50 (RF-09). El tercer bloque es el de cálculo y salida, el corazón del sistema: la fórmula de la propina como cuenta por porcentaje dividido entre cien (RF-10), el reparto en partes iguales dividiendo cuenta más propina entre los comensales (RF-11), la cuenta como suma de todos los consumos en la otra modalidad (RF-12), el pago individual como consumo propio más su parte proporcional de propina (RF-13), el redondeo de todos los valores monetarios a dos decimales (RF-14), el ajuste de la posible diferencia por redondeo en el pago del primer comensal (RF-15) y la presentación final de la cuenta, la propina, el total y el pago de cada comensal (RF-16).
 
-| Grupo | RF |
-|---|---|
-| Menú y navegación | RF-01 (bienvenida + menú: iguales / consumo / salir), RF-02 (opción inválida → error + reintento), RF-17 (volver al menú), RF-18 (contador de cuentas + despedida) |
-| Entradas y validación | RF-03 (pedir cuenta en iguales), RF-04 (cuenta/consumo > 0 o error + reintento), RF-05 (pedir nº comensales en ambos repartos), RF-06 (comensales entero 1–50 o error + reintento), RF-07 (pedir consumo de cada comensal numerado), RF-08 (porcentajes 0/10/15/20 + personalizado), RF-09 (personalizado 0–50 o error + reintento) |
-| Cálculo y salida | RF-10 (propina = cuenta × % / 100), RF-11 (iguales: (cuenta+propina)/n), RF-12 (consumo: cuenta = suma consumos), RF-13 (consumo: pago_i = consumo_i + % sobre consumo_i), RF-14 (redondeo a 2 decimales), RF-15 (diferencia por redondeo al primer comensal), RF-16 (mostrar cuenta, propina, total y pago por comensal numerado) |
+Quedan fuera del alcance los aspectos que la propia especificación excluye de forma explícita —los impuestos, los descuentos y los pagos reales, puesto que la aplicación solo trabaja con los valores que escribe el usuario—, así como las pruebas de rendimiento, la accesibilidad y la seguridad avanzada, ya que la especificación no contempla ningún mecanismo de autenticación y no tendría sentido exigirlo.
 
-**Fuera del alcance:** impuestos, descuentos y pagos reales (el PDF los excluye explícitamente); rendimiento/carga, accesibilidad y seguridad avanzada (sin autenticación por especificación).
+## 2. Estrategia de pruebas
 
-## 2. Estrategia (Sesión 07 + Sesión 10)
+La estrategia descansa en dos niveles complementarios: pruebas automatizadas sobre la API y pruebas manuales sobre la consola. Esta división no es arbitraria, sino que responde a la naturaleza del sistema, que es una aplicación de consola con una API REST asociada y sin ninguna interfaz web. Cada nivel se verifica con las herramientas que le corresponden, siguiendo en cada caso la sesión que lo enseña.
 
-**Por qué Selenium no ejecuta aquí:** la Sesión 07 enseña Selenium WebDriver (control de navegador vía protocolo W3C: `POST /session`, `driver.get/title/quit`, `Options/Service`, `By`, sincronización). El propio notebook (§1.1.2) indica que Selenium **no sirve para probar APIs directamente** (para eso: `requests`/`urllib`/Postman) ni apps de consola/escritorio. Nuestro sistema es consola (menú en ventana de texto) + API REST sin UI web: no hay página, ni localizadores, ni navegador que automatizar. Usar Selenium sería forzar la herramienta fuera de su propósito.
+Merece la pena detenerse a explicar por qué Selenium no aparece como herramienta de ejecución en este plan, porque a primera vista podría parecer una omisión. La Sesión 07 está dedicada por completo a Selenium WebDriver: cómo el código se comunica con el navegador a través del protocolo W3C, qué son las sesiones y las capabilities, cómo intervienen los drivers de cada navegador y el gestor automático Selenium Manager, y cómo se escribe un primer script que abre páginas, lee su información, navega por el historial, controla el tamaño de la ventana y cierra correctamente el navegador. El propio material, en su apartado sobre lo que Selenium puede y no puede automatizar, advierte con claridad de que Selenium no sirve para probar APIs directamente —para eso recomienda urllib, requests o Postman— ni para automatizar aplicaciones de escritorio o de consola. Nuestro sistema no tiene páginas que abrir, ni botones en los que hacer clic, ni elementos que localizar: es una ventana de solo texto con un menú numérico. Intentar meter Selenium aquí sería forzar la herramienta fuera de su propósito y añadir complejidad sin ninguna cobertura a cambio.
 
-**Qué se reutiliza de la Sesión 07 (disciplina de entorno):**
+Lo que sí se aprovecha de la Sesión 07, y es mucho, es su disciplina de entorno, que es donde se pierden más horas en cualquier laboratorio. Del material se adoptan cinco prácticas concretas. La primera es trabajar siempre dentro de un entorno virtual con las versiones fijadas en un archivo de requisitos, de modo que cualquier compañero pueda reproducir el entorno con una sola orden. La segunda es configurar el editor para que utilice el intérprete de ese entorno y no otro, porque usar un intérprete distinto es la causa clásica del temido «módulo no encontrado» pese a tenerlo instalado. La tercera es incluir un diagnóstico reproducible —versión de Python, intérprete en uso y una petición de prueba al servidor— que permita distinguir en segundos si el problema está en el código o en el entorno. La cuarta es garantizar la limpieza al terminar cada prueba aunque esta falle, que en Selenium significa cerrar el navegador en un bloque finally y aquí significa apagar el servidor y restablecer los datos. Y la quinta es mantener a mano la tabla de errores comunes de la sesión para diagnosticar con rapidez en lugar de adivinar. En resumen: de la Sesión 07 se toma todo lo relativo a cómo trabajar, y se deja de lado con conocimiento de causa lo relativo a con qué herramienta ejecutar, porque la herramienta de esa sesión no corresponde a este sistema.
 
-| Práctica Sesión 07 | Aplicación en este plan |
-|---|---|
-| venv + `requirements.txt` (§1.3.1) | entorno reproducible, `pip freeze > requirements.txt` |
-| Selección del intérprete del venv en el editor (§1.3.3) | evita el clásico `No module named ...` |
-| Diagnóstico reproducible (§1.3.2: `sys.executable`, versión, apertura) | `python --version`, arranque del API, `GET /api/stats` como "¿abre?" |
-| Limpieza garantizada con `try/finally` (cierre `driver.quit()`) | servidor en hilo `daemon` + apagado en `finally`/`tearDown`; `reiniciar_datos()` como accesorio fresco |
-| Tabla de errores comunes (§1.5) | §7 Riesgos de este plan |
+La ejecución funcional, por tanto, sigue las ideas de la Sesión 10, que es la guía de pruebas de APIs del curso. Sobre la API se aplican sus técnicas una por una y en orden: primero revisar cada respuesta por capas, desde el código de estado hasta los efectos persistentes, en lugar de conformarse con mirar solo el código; después organizar las comprobaciones con el marco unittest, separando en cada prueba la preparación, la ejecución y la verificación; diseñar los casos de entrada con particiones de equivalencia y valores límite en vez de elegir números al azar; validar las respuestas contra el esquema del contrato para detectar cambios accidentales de forma o de tipos; comprobar las propiedades de los métodos —que las lecturas no modifican nada, que repetir una eliminación deja el mismo estado y que repetir una creación genera recursos distintos—; y mantener toda la suite independiente del orden de ejecución gracias a un estado inicial conocido antes de cada prueba. La consola, que no admite automatización razonable con estas herramientas, se cubre con una tabla de diez casos manuales que recorren el menú, los mensajes de error con su reintento y la presentación de los resultados.
 
-**Ejecución funcional (ideas Sesión 10):** dos niveles.
+## 3. Entorno de pruebas
 
-1. **API automatizada** (`unittest` + `urllib`, solo stdlib): capas estado → cabeceras → estructura → valores → efectos; particiones/límites; contrato/esquema; propiedades de métodos; suite independiente y reordenable.
-2. **Consola manual** (tabla M-01–M-10, §5): menú, mensajes de error con reintento y presentación de resultados.
+Se requiere Python 3.9 o superior, algo que se comprueba en un momento con la orden de versión. No se necesita ninguna dependencia externa: tanto el servidor como las pruebas utilizan exclusivamente la biblioteca estándar —http.server para el servidor, json para los datos, urllib.request para las peticiones y unittest para la organización—, exactamente igual que la guía de la Sesión 10. Tampoco se utiliza Selenium en este proyecto, por las razones expuestas en la sección anterior.
 
-## 3. Entorno
+La preparación habitual del entorno sigue unos pasos sencillos. Primero se crea el entorno virtual y se activa; después se deja constancia de las versiones instaladas en el archivo de requisitos, para que el entorno sea reproducible; a continuación se arranca la API en un puerto libre, por ejemplo el 8000; y por último se hace una petición al recurso de estadísticas, que además de confirmar que el servidor responde permite ver el contador de cuentas repartidas. Las pruebas se ejecutan con el descubridor del marco unittest en modo detallado, que informa de cada caso y resume el resultado global. Si el puerto elegido estuviera ocupado, o si quedara un servidor anterior en ejecución de una sesión previa, basta con elegir otro puerto libre o detener el proceso anterior antes de volver a intentarlo; es el equivalente local del clásico problema de los navegadores huérfanos que describe la Sesión 07.
 
-* **Python ≥ 3.9** (`python --version`; comprobar también `sys.executable` apunta al venv).
-* **Solo stdlib:** `http.server`, `json`, `urllib.request`, `unittest` (sin Selenium, sin dependencias externas).
-* **Arranque del API (puerto libre, p. ej. 8000):**
-  ```bash
-  python -m venv .venv && source .venv/bin/activate
-  python -m pip freeze > requirements.txt
-  python -m src.propinas_api 8000
-  curl http://127.0.0.1:8000/api/stats
-  ```
-* **Ejecución de pruebas:**
-  ```bash
-  python -m unittest discover -s tests -v
-  ```
-* **Diagnóstico mínimo:** versión de Python + intérprete del venv + `GET /api/stats → 200`. Si el puerto está ocupado, usar otro puerto libre o detener el servidor anterior antes de re-ejecutar.
+## 4. Diseño de las pruebas de la API
 
-## 4. Diseño de pruebas API
+El contrato bajo prueba es el congelado en la Fase 0, así que aquí no se redefine nada, sino que se explica cómo se va a verificar. La API expone dos recursos de creación: el reparto en partes iguales, que recibe la cuenta, el porcentaje y el número de comensales, y el reparto según consumo, que recibe la lista de consumos y el porcentaje. A ellos se suman la lista de repartos existentes, la consulta y la eliminación de un reparto individual identificado por su número, y el recurso de estadísticas con el contador de cuentas repartidas en la sesión. Toda creación correcta devuelve el código 201 junto con la cabecera Location, que indica la dirección donde ha quedado el nuevo recurso para poder consultarlo después. Los datos inválidos se rechazan con un 400 que explica el problema, los recursos inexistentes con un 404 y los métodos no permitidos en una ruta conocida con un 405 que incluye la cabecera Allow con los métodos que esa ruta sí acepta. Conviene destacar un detalle de seguridad modesto pero importante: el identificador de cada reparto lo asigna siempre el servidor de forma secuencial, de modo que si un cliente intenta imponerlo enviando un campo id en el cuerpo, ese campo simplemente se ignora.
 
-Contrato bajo prueba (Fase 0, inferido del PRD + `old-reference`):
+Las reglas de cálculo reproducen fielmente la especificación. La propina es la cuenta multiplicada por el porcentaje y dividida entre cien; el total es la suma de la cuenta y la propina. En el reparto en partes iguales, cada pago es el total dividido entre el número de comensales. En el reparto según consumo, la cuenta es la suma de todos los consumos y cada pago es el consumo individual incrementado con su parte proporcional de propina. Todos los valores monetarios se redondean a dos decimales y, cuando el redondeo hace que la suma de los pagos no coincida exactamente con el total —algo inevitable al repartir céntimos entre varias personas—, la diferencia se carga al pago del primer comensal, de modo que la suma final siempre cuadra con el total mostrado.
 
-| Método | Ruta | Éxito | Errores |
-|---|---|---|---|
-| POST | `/api/repartos/iguales` `{cuenta>0, porcentaje 0–50, comensales int 1–50}` | `201` + `Location: /api/repartos/{id}` + `Content-Type: application/json` | `400` validación / JSON malformado |
-| POST | `/api/repartos/consumo` `{consumos:[>0] 1–50 ítems, porcentaje 0–50}` | `201` + `Location` | `400` validación / JSON malformado |
-| GET | `/api/repartos` | `200` lista | — |
-| GET | `/api/repartos/{id}` | `200` objeto | `404` inexistente |
-| DELETE | `/api/repartos/{id}` | `204` sin cuerpo | `404` inexistente |
-| GET | `/api/stats` | `200 {"cuentas_repartidas": n}` (RF-18) | — |
-| Cualquiera | ruta inexistente / método indebido | — | `404` ruta; `405` + cabecera `Allow` |
+### 4.1. Particiones de equivalencia y valores límite
 
-Reglas de cálculo: `propina = r2(cuenta×%/100)` (RF-10); `total = r2(cuenta+propina)`; iguales: `pago = r2(total/n)` (RF-11); consumo: `cuenta = r2(suma consumos)` (RF-12), `pago_i = r2(consumo_i×(1+%/100))` (RF-13); todo a 2 decimales (RF-14); diferencia por redondeo al comensal 1 (RF-15). El `id` lo asigna el servidor; si llega en el cuerpo se ignora.
+Probar con todos los valores posibles es imposible —solo el campo de la cuenta admite infinitos números—, así que cada campo de entrada se ha dividido en grupos de valores que el sistema trata de la misma forma, eligiendo un representante de cada grupo y prestando especial atención a las fronteras entre grupos, que es donde los programadores se equivocan con más frecuencia, típicamente con un menor estricto donde correspondía uno inclusivo.
 
-**4.1 Particiones y límites por campo:**
+La cuenta y cada consumo individual deben ser números mayores que cero. Como representantes válidos se prueban valores corrientes como 100 o 99,99, mientras que el cero, los negativos, los textos, los valores lógicos y los campos ausentes deben rechazarse. En la frontera se comprueban 0,01 como mínimo aceptable frente a 0 como primer valor rechazado. La lista de consumos debe tener entre 1 y 50 elementos: se aceptan una lista de un solo consumo y una de cincuenta, y se rechazan la lista vacía y la de cincuenta y un elementos, además de cualquier consumo individual no positivo o no numérico. El número de comensales debe ser un número entero entre 1 y 50: se aceptan los extremos 1 y 50 junto con valores intermedios como 2, 3 o 49, y se rechazan el 0, el 51, los decimales, los textos y los valores lógicos, que en Python son técnicamente enteros y hay que filtrar de forma explícita antes de aceptar el número. El porcentaje debe ser un número entre 0 y 50, ambos incluidos: se prueban como representantes los valores que ofrece la propia aplicación (0, 10, 15 y 20) más algún decimal personalizado como 12,5, y como fronteras el 0 y el 50 aceptados frente a valores apenas fuera de rango. Por último, se comprueba que un cuerpo que no sea JSON válido o que ni siquiera sea un objeto se rechaza con un 400 sin crear ningún recurso, y que cada campo obligatorio ausente produce igualmente un rechazo; ningún intento inválido debe dejar rastro en los datos.
 
-| Campo | Particiones válidas | Particiones inválidas | Límites a probar |
-|---|---|---|---|
-| `cuenta` (RF-03/RF-04) | número > 0 | `0, -5`, texto `"abc"`, `bool`, ausente, `NaN/Inf` | `0.01` (mínimo), `0` / `-0.01` (frontera) |
-| `consumos[i]` (RF-07/RF-04) | cada uno > 0 | `0`, negativo, texto, `bool` | lista de `1`, `50` (válidas), `0` y `51` ítems (inválidas) |
-| `comensales` (RF-05/RF-06) | entero 1–50 | `0, 51, 1.5, "3", True, ausente` | `1, 2, 49, 50` válidos; `0, 51` inválidos |
-| `porcentaje` (RF-08/RF-09) | número 0–50 (reps. `0, 10, 15, 20, 12.5`) | `-1, 50.01, "10", True, ausente` | `0, 50` válidos; `-0.01, 50.01` inválidos |
-| Cuerpo | objeto JSON válido | JSON malformado, no-objeto, campos ausentes | cada campo obligatorio ausente una vez |
+### 4.2. Casos de redondeo
 
-**4.2 Redondeo (RF-14/RF-15) — ejemplos oráculo:**
+El redondeo merece casos propios y no mezclados con el resto, porque combina dos requisitos a la vez y porque un error de un solo céntimo es fácil de cometer y difícil de ver a simple vista. El caso de referencia es un reparto en partes iguales con cuenta de 100, propina del 10 % y tres comensales: la cuenta queda en 100,00, la propina en 10,00 y el total en 110,00. Al dividir 110 entre 3 se obtiene un valor periódico, de modo que redondear cada pago a 36,67 haría que la suma diera 110,01, un céntimo de más; la diferencia negativa se aplica entonces al primer comensal, quedando los pagos en 36,66, 36,67 y 36,67, que sí suman exactamente el total. Como contraste, el caso de consumo exacto con tres consumos de 10 y un 10 % de propina produce tres pagos de 11,00 que ya suman 33,00 sin necesidad de ajuste. Y para cubrir el camino intermedio se incluye un caso de consumo con residuo, donde cada pago se calcula de forma individual y se verifica igualmente que la suma coincide con el total una vez aplicado el ajuste al primero. En todos ellos el oráculo es doble: los valores individuales deben ser los esperados y la suma debe cuadrar.
 
-| Caso | Entrada | Esperado |
-|---|---|---|
-| Iguales con residuo | `cuenta=100, 10%, n=3` | `cuenta 100.00, propina 10.00, total 110.00`; 3 pagos a 2 decimales que **suman 110.00** con el ajuste en el comensal 1 (p. ej. `36.66, 36.67, 36.67` con el primero ajustado) |
-| Consumo exacto | `consumos=[10,10,10], 10%` | `cuenta 30.00, propina 3.00, total 33.00`, pagos `11.00, 11.00, 11.00` |
-| Consumo con residuo | p. ej. `consumos=[10,10,10], 15%` | cada pago `r2(c×1.15)`; `suma(pagos) == total` tras ajuste al primero |
+### 4.3. Contrato y propiedades de los métodos
 
-**4.3 Contrato/esquema:** validar `type/required/properties/items/minimum/maximum`; `bool` no vale como entero (`True` → `400`); `201` exige `Location` con forma `/api/repartos/{id}`; `405` exige `Allow` (`GET`, `GET, DELETE`, `POST` según ruta); `204` sin cuerpo.
+Más allá de los valores concretos de cada ejemplo, se valida de forma sistemática que cada respuesta respeta el contrato: tipos de datos correctos en cada campo, campos obligatorios siempre presentes, ningún campo imprevisto colado en la respuesta, importes dentro de sus rangos y listas de pagos con exactamente el número esperado de elementos. Se presta especial atención a tres detalles de cabecera que suelen olvidarse: que toda creación incluya una Location con la forma /api/repartos/{id} y que esa dirección responda realmente al consultarla; que toda respuesta 405 incluya la cabecera Allow con los métodos permitidos de esa ruta; y que la eliminación correcta devuelva un 204 sin cuerpo, ya que un 204 con contenido sería contradictorio.
 
-**4.4 Propiedades de métodos:** GET repetido no cambia estado (seguro); DELETE repetido deja el mismo estado (`204` y luego `404`); POST repetido crea dos recursos con `id` distinto; `GET /api/stats` refleja creados−eliminados; cada prueba parte de `reiniciar_datos()` y pasa en cualquier orden; umbral orientativo `GET < 1 s` (señal, no prueba de carga).
+En cuanto a las propiedades de los métodos, se comprueba que consultar dos veces seguidas deja los datos intactos, porque las lecturas no deben tener efectos; que eliminar dos veces el mismo reparto deja el mismo estado final aunque la primera respuesta sea un 204 y la segunda un 404, porque la idempotencia se refiere al efecto sobre el servidor y no a que las respuestas sean idénticas; y que crear dos veces el mismo cuerpo genera dos recursos con identificadores distintos, porque la creación por naturaleza no es idempotente. Cada prueba prepara su propio estado inicial conocido y deja los datos como los encontró, de forma que la suite completa da el mismo resultado se ejecute en el orden que se ejecute. El tiempo de respuesta de las consultas se vigila frente a un umbral orientativo de un segundo como simple señal de degradación grave, dejando claro que no pretende ser una prueba de rendimiento, que requeriría su propia planificación y herramientas.
 
-## 5. Casos manuales de consola M-01–M-10 (trazabilidad a RF)
+## 5. Casos manuales de consola
 
-| ID | RF | Entradas | Resultado esperado |
-|---|---|---|---|
-| M-01 | RF-01 | iniciar app | bienvenida + menú (iguales, consumo, salir) |
-| M-02 | RF-02 | opción `9` / texto | error + vuelve a pedir opción (sin salir ni calcular) |
-| M-03 | RF-03/RF-04 | iguales, cuenta `0`, `-5`, `abc` | error + reintenta; acepta valor > 0 |
-| M-04 | RF-05/RF-06 | comensales `0, 51, 2.5, abc` | error + reintenta; acepta entero 1–50 |
-| M-05 | RF-07 | consumo, 3 comensales | pide `consumo 1, 2, 3` identificados por número |
-| M-06 | RF-08/RF-09 | porcentaje `60, -1, abc` | error + reintenta; acepta 0–50 (ofrece 0/10/15/20 + personalizado) |
-| M-07 | RF-10/RF-11/RF-14/RF-16 | iguales `100, 10%, 3` | muestra `100.00, 10.00, 110.00` y 3 pagos numerados que suman el total |
-| M-08 | RF-12/RF-13/RF-16 | consumos `[20, 30], 10%` | muestra cuenta `50.00`, pagos `22.00, 33.00` numerados |
-| M-09 | RF-14/RF-15 | caso con residuo (p. ej. `100, 10%, 3`) | todo a 2 decimales; diferencia por redondeo cargada al comensal 1 |
-| M-10 | RF-17/RF-18 | un reparto + seguir + salir | tras el resultado vuelve al menú; al salir informa `1` cuenta repartida y se despide |
+La consola se verifica de forma manual con diez casos que, en conjunto, recorren todos los requisitos desde el punto de vista del usuario que teclea. Al iniciar la aplicación debe aparecer el mensaje de bienvenida con el menú de tres opciones; al introducir una opción inexistente, ya sea un número fuera de rango o un texto, debe mostrarse un mensaje de error y pedirse de nuevo la opción, sin salir del programa ni calcular nada. En el reparto en partes iguales, una cuenta de cero, negativa o no numérica debe rechazarse con su mensaje correspondiente y con reintento hasta recibir un valor mayor que cero. De igual modo, un número de comensales de cero, mayor de 50 o no entero debe rechazarse hasta recibir un entero válido dentro del rango. En el reparto según consumo debe pedirse el consumo de cada comensal, identificándolo por su número para que el usuario sepa a quién corresponde cada dato. Un porcentaje fuera del rango de 0 a 50 debe rechazarse, recordando que la aplicación ofrece de partida el 0, el 10, el 15 y el 20 además de la opción personalizada.
 
-Cobertura: M-01→RF-01; M-02→RF-02; M-03→RF-03+RF-04; M-04→RF-05+RF-06; M-05→RF-07 (+RF-04/RF-05); M-06→RF-08+RF-09; M-07→RF-10+RF-11+RF-14+RF-16 (+RF-15 si hay residuo); M-08→RF-12+RF-13+RF-16 (+RF-10/RF-14); M-09→RF-14+RF-15; M-10→RF-17+RF-18. RF-01–RF-18 quedan cubiertos entre §4 (API) y §5 (manual).
+Los casos de cálculo reproducen los ejemplos ya vistos en el contrato, ahora desde la pantalla de la consola: un reparto en partes iguales con 100 de cuenta, 10 % y tres comensales debe mostrar la cuenta, la propina, el total y los tres pagos numerados, y estos deben sumar el total; un reparto por consumo con consumos de 20 y 30 al 10 % debe mostrar la cuenta de 50 y los pagos de 22 y 33, igualmente numerados. Un caso específico se dedica al redondeo, verificando que todos los importes aparecen con dos decimales y que la diferencia por redondeo recae visiblemente en el primer comensal. El último caso realiza un reparto completo, comprueba que tras el resultado se regresa al menú y, al elegir salir, verifica que se informa del número de cuentas repartidas en la sesión antes de la despedida. Entre esta tabla y las pruebas automatizadas de la API quedan cubiertos los dieciocho requisitos sin huecos ni solapamientos innecesarios.
 
 ## 6. Criterios de aceptación
 
-1. Trazabilidad completa: cada RF-01–RF-18 aparece en §1/§4/§5.
-2. Suite API en verde, ejecutada de arriba abajo y en cualquier orden (accesorio fresco `reiniciar_datos()` en `setUp`).
-3. Capas verificadas por endpoint: estado, cabeceras (`Location`/`Allow`/`Content-Type`), estructura, valores (incluidos ejemplos §4.2) y efectos (`stats`, ciclo crear/consultar/eliminar).
-4. Casos M-01–M-10 ejecutables manualmente con oráculos de la tabla.
-5. Borrador listo para pegar en Google Docs (este archivo + copia PDF en `docs/`).
+El plan se da por cumplido cuando se satisfacen cinco condiciones. La primera es la trazabilidad completa: cada requisito desde el RF-01 hasta el RF-18 debe aparecer de forma explícita en alguna sección del plan, sin requisitos huérfanos. La segunda es que la suite de la API pase por completo, tanto ejecutada de principio a fin en su orden natural como en cualquier otro orden, lo que demuestra la independencia entre pruebas. La tercera es que cada endpoint tenga verificadas sus cinco capas de revisión: el código de estado, las cabeceras, la estructura del cuerpo, los valores concretos y los efectos persistentes. La cuarta es que los diez casos manuales sean ejecutables por una persona siguiendo únicamente lo descrito en sus tablas, sin necesidad de explicaciones adicionales. Y la quinta es formal: que este documento quede listo para su uso directo en Google Docs, que es el formato de entrega acordado para esta tarea.
 
-## 7. Riesgos y mitigaciones (estilo Sesión 07 §Errores)
+## 7. Riesgos y mitigaciones
 
-| Riesgo | Mitigación |
-|---|---|
-| Comparar floats sin redondear → falsos fallos | comparar solo valores `r2` / a 2 decimales |
-| `bool` es `int` en Python (`True == 1`) | validar `isinstance(x, bool)` antes que `int` (comensales/porcentaje) |
-| Puerto ocupado / servidor anterior vivo | puerto libre + apagado en `finally`; reiniciar antes de re-ejecutar |
-| Pruebas orden-dependientes | accesorio fresco obligatorio (`reiniciar_datos()` en `setUp`) |
-| Oráculo equivocado (p. ej. esperar `200` donde es `201`) | confirmar contrato (Fase 0 + este plan) antes de reportar defecto |
-| Sin autenticación por especificación | documentado como limitación; no se exige `401/403` |
+La experiencia recogida en la Sesión 07 enseña que la mayoría de los tropiezos no están en los casos de prueba en sí, sino en el entorno y en pequeños detalles del lenguaje que se pasan por alto. Comparar números en coma flotante sin redondear produce falsos fallos que hacen perder mucho tiempo, por lo que todas las comparaciones de este plan se hacen sobre valores ya redondeados a dos decimales. En Python los valores lógicos son una subclase de los enteros, de modo que aceptar un entero sin más dejaría pasar un True como si fuera un 1; por eso la validación descarta los booleanos de forma explícita antes de aceptar cualquier número. Un puerto ocupado, o un servidor olvidado de una ejecución anterior que sigue ocupándolo, impide arrancar el nuevo; de ahí que se trabaje con puertos libres y con apagado garantizado incluso cuando algo falla. Las pruebas que dependen del orden de ejecución dan resultados caprichosos que aparecen y desaparecen según se ejecuten, por lo que el reinicio de los datos antes de cada prueba es obligatorio y no opcional. Cuando una prueba falla, la primera hipótesis debe ser siempre que el resultado esperado de la propia prueba sea el equivocado —por ejemplo, esperar un 200 donde la especificación manda un 201—, de modo que hay que confirmar el oráculo en el contrato antes de declarar un defecto en la API. Y la ausencia de autenticación, al no estar prevista en la especificación del sistema, se documenta abiertamente como limitación conocida en lugar de exigir códigos de error que el sistema no contempla.
