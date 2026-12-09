@@ -81,7 +81,7 @@ Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de 
 
 ## 4. Casos de prueba automatizados
 
-La suite tiene **86 casos** (OPC 3 · IGU 24 · CON 14 · RED 5 · SES 10 · CTR 6 · HTT 12 · SEG 6 · PRO 6). Varios casos recorren tablas de datos con `subTest`, de modo que el número de verificaciones individuales es mucho mayor. Cada método de `api/test_api_propinas.py` lleva su identificador en el docstring.
+La suite tiene **87 casos** (OPC 3 · IGU 24 · CON 14 · RED 5 · SES 11 · CTR 6 · HTT 12 · SEG 6 · PRO 6). Varios casos recorren tablas de datos con `subTest`, de modo que el número de verificaciones individuales es mucho mayor. Cada método de `api/test_api_propinas.py` lleva su identificador en el docstring.
 
 ### Opciones de propina y límites (`PruebasOpciones`, 3 casos)
 
@@ -149,7 +149,7 @@ La suite tiene **86 casos** (OPC 3 · IGU 24 · CON 14 · RED 5 · SES 10 · CTR
 | RED-04 | RF-14/16: total = cuenta + propina y ningún valor de dinero tiene más de 2 decimales. |
 | RED-05 | RF-15: el ajuste al primer comensal no puede dejarlo con un pago negativo. |
 
-### Sesión: contador, consulta y transición de estados (`PruebasSesion`, 10 casos)
+### Sesión: contador, consulta y transición de estados (`PruebasSesion`, 11 casos)
 
 | ID | Qué verifica |
 |---|---|
@@ -162,6 +162,7 @@ La suite tiene **86 casos** (OPC 3 · IGU 24 · CON 14 · RED 5 · SES 10 · CTR
 | SES-07 | RF-16: GET y DELETE de un id que no existe -> 404 con mensaje, sin efectos. |
 | SES-08 | RF-16: /api/repartos/abc y /api/repartos/-1 -> 404. |
 | SES-10 | RF-16: el servidor asigna ids 1, 2, 3...; tras eliminar el 2, el siguiente es el 4. |
+| SES-11 | RF-16/18: crear -> consultar -> listar -> eliminar -> ya no existe; el contador sigue cada paso. |
 | SES-09 | RF-16: crear nuevos repartos no altera los anteriores. |
 
 ### Contrato (esquemas) (`PruebasContrato`, 6 casos)
@@ -218,8 +219,8 @@ La suite tiene **86 casos** (OPC 3 · IGU 24 · CON 14 · RED 5 · SES 10 · CTR
 
 | Métrica | Resultado |
 |---|---|
-| Casos automatizados ejecutados | 86 |
-| Casos que pasan | 86 (100 %) |
+| Casos automatizados ejecutados | 87 |
+| Casos que pasan | 87 (100 %) |
 | Fallos y errores | 0 |
 | Estabilidad | 12 ejecuciones consecutivas sin intermitencias, de unos 6 segundos cada una |
 | Casos aleatorios con oráculo independiente | 150 (partes iguales) + 150 (consumo) |
@@ -303,9 +304,9 @@ En el primer análisis sobrevivió un mutante: aceptar una cuenta de 0 quedaba o
 | RF-13 | Pago por consumo = consumo + % de ese consumo | CON-01, CON-03, CON-40, CON-41, RED-02 |
 | RF-14 | Redondeo a dos decimales | IGU-08, IGU-09, CON-08, RED-01/02/04 |
 | RF-15 | Ajuste al primer comensal | IGU-05/06/07/10, CON-04, CON-41, RED-01/02/03/05 |
-| RF-16 | Mostrar cuenta, propina, total y pago de cada uno | IGU-01, CON-07, CTR-01/02/03, SES-05/06/07/08/09, RED-04 |
+| RF-16 | Mostrar cuenta, propina, total y pago de cada uno | IGU-01, CON-07, CTR-01/02/03, SES-05/06/07/08/09/11, RED-04 |
 | RF-17 | Volver al menú tras cada resultado | SES-02 (se puede repartir otra cuenta) |
-| RF-18 | Mostrar cuántas cuentas se repartieron y salir | SES-01/02/03/04/06, IGU-50, CTR-04 |
+| RF-18 | Mostrar cuántas cuentas se repartieron y salir | SES-01/02/03/04/06/11, IGU-50, CTR-04 |
 
 Los casos CTR-00 a CTR-05 (contrato), HTT-03 a HTT-12 (protocolo y límites), SEG-01 a SEG-06 (seguridad y concurrencia) y PRO-01 a PRO-06 (propiedades y tiempo) no provienen de un requisito del modelo verbal, sino de la calidad esperada de una API. RF-01 y la parte de menú de RF-02 y RF-17 pertenecen a la interfaz de consola y se cubren con los casos manuales del Plan de Pruebas.
 
@@ -315,7 +316,7 @@ Desde la carpeta `api/`, con Python 3.9 o superior (se usó 3.12):
 
 ```
 python servidor_propinas.py                  # levanta la API en http://127.0.0.1:8000
-python -m unittest test_api_propinas -v      # suite completa (86 casos)
+python -m unittest test_api_propinas -v      # suite completa (87 casos)
 python analisis_de_mutantes.py               # 31 mutantes
 ```
 

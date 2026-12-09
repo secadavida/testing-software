@@ -577,6 +577,20 @@ class PruebasSesion(PruebaBase):
         llamar("DELETE", "/api/repartos/2")
         self.assertEqual(iguales(10, 0, 1).datos["id"], 4)
 
+    def test_ciclo_completo_crear_consultar_eliminar(self):
+        """[SES-11] RF-16/18: crear -> consultar -> listar -> eliminar -> ya no existe; el contador sigue cada paso."""
+        creado = iguales(100, 10, 3)
+        self.assertEqual(creado.estado, 201)
+        ubicacion = creado.cabeceras["Location"]
+        consultado = llamar("GET", ubicacion)
+        self.assertEqual((consultado.estado, consultado.datos), (200, creado.datos))
+        self.assertEqual(llamar("GET", "/api/stats").datos["cuentas_repartidas"], 1)
+        self.assertEqual(llamar("GET", "/api/repartos").datos, [creado.datos])
+        self.assertEqual(llamar("DELETE", ubicacion).estado, 204)
+        self.assertEqual(llamar("GET", ubicacion).estado, 404)
+        self.assertEqual(llamar("GET", "/api/repartos").datos, [])
+        self.assertEqual(llamar("GET", "/api/stats").datos["cuentas_repartidas"], 0)
+
     def test_el_reparto_consultado_no_cambia_si_se_crean_otros(self):
         """[SES-09] RF-16: crear nuevos repartos no altera los anteriores."""
         primero = iguales(100, 10, 3)

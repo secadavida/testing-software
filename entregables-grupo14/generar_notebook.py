@@ -73,7 +73,7 @@ Ejecútalo de arriba abajo. Cada prueba prepara su propio estado con `reiniciar_
 md("""
 ## Requisitos y diagnóstico del entorno
 
-Práctica de la Sesión 07: antes de empezar se comprueba qué intérprete ejecuta el cuaderno. La ruta que imprime debe contener `.venv` si se usa un entorno virtual (`python -m venv .venv`). No hay dependencias externas, por eso `requirements.txt` solo documenta la versión mínima: **Python 3.9 o superior**.
+Práctica de la Sesión 07: antes de empezar se comprueba qué intérprete ejecuta el cuaderno. La ruta que imprime debe contener `.venv` si se usa un entorno virtual (`python -m venv .venv`), y el kernel del cuaderno debe ser el de ese entorno. No hay dependencias externas, por eso `requirements.txt` solo documenta la versión mínima: **Python 3.9 o superior**.
 """)
 codigo('''
 import sys
@@ -142,6 +142,11 @@ except NameError:
 
 servidor, BASE_URL = iniciar_servidor(0)
 print("La API de Propinas y división de cuenta está escuchando en", BASE_URL)
+
+# Diagnóstico (Sesión 07): una petición de prueba confirma que el servidor responde antes de seguir.
+import urllib.request
+prueba = urllib.request.urlopen(BASE_URL + "/api/stats", timeout=5)
+print("Petición de prueba GET /api/stats ->", prueba.status, prueba.read().decode())
 ''')
 
 md("""
@@ -170,17 +175,24 @@ def mostrar(titulo, r, cabecera=None):
 # POST /api/repartos/iguales: 100 con 10 % entre 3 -> 110 / 3 = 36.67; el centavo sobrante se resta al primero
 mostrar("POST /api/repartos/iguales (100, 10 %, 3)", iguales(100, 10, 3), "Location")
 # POST /api/repartos/consumo: ejemplo del contrato
+mostrar("POST /api/repartos/iguales (50, 0 %, 1)", iguales(50, 0, 1), "Location")
+mostrar("POST /api/repartos/iguales (cuenta 0)", iguales(0, 10, 2))
 mostrar("POST /api/repartos/consumo", consumo([33.33, 33.33, 33.34], 10), "Location")
+mostrar("POST /api/repartos/consumo ([20, 30], 20 %)", consumo([20, 30], 20), "Location")
+mostrar("POST /api/repartos/consumo (lista vacía)", consumo([], 10))
 mostrar("GET /api/repartos", llamar("GET", "/api/repartos"))
-mostrar("GET /api/repartos/2", llamar("GET", "/api/repartos/2"))
+mostrar("GET /api/repartos/3", llamar("GET", "/api/repartos/3"))
+mostrar("GET /api/repartos/999", llamar("GET", "/api/repartos/999"))
 mostrar("GET /api/stats", llamar("GET", "/api/stats"))
 mostrar("DELETE /api/repartos/1", llamar("DELETE", "/api/repartos/1"))
+mostrar("DELETE /api/repartos/1 (otra vez)", llamar("DELETE", "/api/repartos/1"))
 mostrar("GET /api/stats (tras eliminar uno)", llamar("GET", "/api/stats"))
 print()
 mostrar("400: comensales = 0", iguales(100, 10, 0))
 mostrar("400: JSON mal formado", llamar("POST", "/api/repartos/iguales", cuerpo_crudo=b"{cuenta: 100"))
 mostrar("404: reparto inexistente", llamar("GET", "/api/repartos/999"))
 mostrar("405: PATCH /api/repartos/2", llamar("PATCH", "/api/repartos/2", {"x": 1}), "Allow")
+mostrar("405: GET /api/repartos/iguales", llamar("GET", "/api/repartos/iguales"), "Allow")
 reiniciar_datos()
 ''')
 

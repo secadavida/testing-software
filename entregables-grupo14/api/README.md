@@ -8,7 +8,7 @@ API HTTP/JSON que expone la lógica de negocio del proyecto 14 (RF-03 a RF-18). 
 |---|---|
 | `servidor_propinas.py` | La API (lógica de cálculo + servidor) |
 | `openapi.yaml` | Contrato OpenAPI 3.1 |
-| `test_api_propinas.py` | Suite de 86 pruebas automatizadas (`unittest`) |
+| `test_api_propinas.py` | Suite de 87 pruebas automatizadas (`unittest`) |
 | `analisis_de_mutantes.py` | Introduce 31 defectos a propósito y comprueba que la suite los detecta |
 
 ## Cómo ejecutar (PowerShell, desde esta carpeta)

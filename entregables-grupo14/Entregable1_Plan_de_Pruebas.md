@@ -116,7 +116,7 @@ Ver sección 2. La trazabilidad completa de requisito a caso de prueba está en 
 | Nivel | Qué verifica | Cómo |
 |---|---|---|
 | Componente (lógica de cálculo) | Fórmulas, redondeo, validadores | Cubierto a través de la API, con oráculo independiente (RED-01/02) |
-| Integración / API | Rutas, métodos, códigos de estado, cabeceras, contrato | `unittest` + `urllib`, 86 casos automatizados |
+| Integración / API | Rutas, métodos, códigos de estado, cabeceras, contrato | `unittest` + `urllib`, 87 casos automatizados |
 | Sistema (consola) | Flujos completos de usuario | 16 casos manuales (sección 8) |
 | Aceptación | Los 18 RF cumplidos | Matriz de trazabilidad + criterios de salida (sección 9) |
 
@@ -248,9 +248,9 @@ Los identificadores **IGU/CON/RED/OPC/SES/CTR/HTT/SEG/PRO** son los de `api/test
 | RF-13 | Pago por consumo = consumo + % de ese consumo | CON-01, CON-03, CON-40, CON-41, RED-02 | CC-05, CC-06 |
 | RF-14 | Redondeo a dos decimales | IGU-08, IGU-09, CON-08, RED-01/02/04 | CC-04, CC-06 |
 | RF-15 | Ajuste al primer comensal | IGU-05/06/07/10, CON-04, CON-41, RED-01/02/03/05 | CC-04, CC-06 |
-| RF-16 | Mostrar cuenta, propina, total y pago de cada uno | IGU-01, CON-07, CTR-01/02/03, SES-05/06/07/08/09, RED-04 | CC-03 a CC-07 |
+| RF-16 | Mostrar cuenta, propina, total y pago de cada uno | IGU-01, CON-07, CTR-01/02/03, SES-05/06/07/08/09/11, RED-04 | CC-03 a CC-07 |
 | RF-17 | Volver al menú tras cada resultado | SES-02 (se puede repartir otra cuenta) | CC-13 |
-| RF-18 | Mostrar cuántas cuentas se repartieron y salir | SES-01/02/03/04/06, IGU-50, CTR-04 | CC-14, CC-16 |
+| RF-18 | Mostrar cuántas cuentas se repartieron y salir | SES-01/02/03/04/06/11, IGU-50, CTR-04 | CC-14, CC-16 |
 
 **Cobertura de requisitos:** 17 de 18 requisitos tienen al menos un caso automatizado; RF-01 solo se prueba por consola. Los 18 tienen caso manual o automatizado.
 
@@ -269,7 +269,7 @@ Convención: se ejecuta la aplicación desde cero para cada caso (independencia)
 | CC-03 | Reparto igual exacto (RF-03/05/08/10/11/16) | En el menú | Opción iguales; cuenta `90`; propina `20 %`; comensales `3` | Cuenta 90.00; propina 18.00; total 108.00; comensales 1, 2 y 3 pagan 36.00 cada uno | |
 | CC-04 | Reparto igual con ajuste de redondeo (RF-10/11/14/15) | En el menú | Iguales; cuenta `100`; propina `10 %`; comensales `3` | Propina 10.00; total 110.00; comensal 1 paga **36.66**; 2 y 3 pagan **36.67** (la suma es 110.00) | |
 | CC-05 | Reparto por consumo exacto (RF-05/07/12/13) | En el menú | Según consumo; comensales `2`; consumo 1 `30`; consumo 2 `70`; propina `20 %` | Cuenta 100.00; propina 20.00; total 120.00; comensal 1 paga 36.00; comensal 2 paga 84.00. Pide cada consumo identificando el número del comensal | |
-| CC-06 | Consumo con ajuste de redondeo (RF-12/13/14/15) | En el menú | Según consumo; comensales `3`; consumos `10`, `20.5`, `15.25`; propina `15 %` | Cuenta 45.75; propina 6.86; total 52.61; pagan **11.49**, 23.58 y 17.54 (el primero absorbe −0.01) | |
+| CC-06 | Consumo con ajuste de redondeo (RF-12/13/14/15) | En el menú | Según consumo; comensales `3`; consumos `10`, `20.5`, `15.25`; propina `15 %` | Cuenta 45.75; propina 6.87; total 52.61; pagan **11.49**, 23.58 y 17.54 (el primero absorbe −0.01) | |
 | CC-07 | Propina personalizada (RF-08) | En el menú | Iguales; cuenta `80`; opción personalizada `12.5`; comensales `2` | Propina 10.00; total 90.00; cada uno paga 45.00 | |
 | CC-08 | Propina 0 % | En el menú | Iguales; cuenta `100`; `0 %`; comensales `1` | Propina 0.00; total 100.00; comensal 1 paga 100.00 | |
 | CC-09 | Cuenta inválida (RF-04) | En iguales, pidiendo la cuenta | `0`; `-5`; `abc`; `100` | Cada uno de los tres primeros da mensaje de error y vuelve a pedir la cuenta; `100` se acepta | |
@@ -294,9 +294,10 @@ Convención: se ejecuta la aplicación desde cero para cada caso (independencia)
 | Criterio | Meta | Resultado |
 |---|---|---|
 | Requisitos con al menos un caso diseñado | 18/18 | 18/18 |
-| Casos automatizados ejecutados | 100 % | 86/86 |
-| Casos automatizados que pasan | 100 % | 86/86 |
+| Casos automatizados ejecutados | 100 % | 87/87 |
+| Casos automatizados que pasan | 100 % | 87/87 |
 | Defectos críticos o mayores abiertos | 0 | 0 |
+| Cinco capas verificadas en cada endpoint (estado, cabeceras, estructura, valores, efectos) | 6/6 endpoints | 6/6 (SES-11 recorre el ciclo completo) |
 | Ejecuciones consecutivas estables (sin intermitencias) | ≥ 10 | 12 |
 | Mutantes detectados por la suite | ≥ 90 % | 31/31 (100 %) |
 | Casos manuales de consola ejecutados | 100 % | **Pendiente** (requiere la aplicación de consola) |
@@ -322,10 +323,42 @@ Buenas prácticas de entorno (Sesión 07): se trabaja en un entorno virtual (`py
 
 ```powershell
 cd Entregables_Grupo14\api
-python -m unittest test_api_propinas -v      # suite completa (86 casos)
+python -m unittest test_api_propinas -v      # suite completa (87 casos)
 python analisis_de_mutantes.py               # 31 mutantes
 python servidor_propinas.py                  # levanta la API en http://127.0.0.1:8000
 ```
+
+### 10.1.1 Qué se adopta de la Sesión 07 y qué no
+
+La Sesión 07 enseña Selenium WebDriver, una herramienta para automatizar páginas web. Aquí no hay página: el sistema es una aplicación de consola con una API HTTP/JSON, y el propio material de la sesión indica que Selenium no es la herramienta para probar APIs. Por eso se separa lo que depende de Selenium de lo que es disciplina de trabajo.
+
+| Contenido de la Sesión 07 | Decisión | Motivo |
+|---|---|---|
+| Componentes: WebDriver, IDE y Grid | No se adopta | Automatizan navegadores; no hay UI web |
+| Protocolo W3C, drivers y Selenium Manager | No se adopta | Infraestructura de Selenium; aquí no hay navegador |
+| Primer script (`get`, `title`, `back`, ventanas) | No se adopta | No hay páginas que abrir ni historial que recorrer |
+| Límites de Selenium (APIs, escritorio) | Se usa como argumento | Justifica elegir `unittest` + `urllib` para la API |
+| Entorno virtual, `requirements.txt`, intérprete del editor, diagnóstico, cierre garantizado, tabla de errores comunes | **Se adopta** | Es la parte de "cómo trabajar", independiente de la herramienta |
+
+| # | Práctica de la Sesión 07 | Equivalente en este proyecto |
+|---|---|---|
+| 1 | Entorno virtual y `pip freeze > requirements.txt` | Mismo entorno virtual; sin dependencias externas, `requirements.txt` solo documenta Python 3.9 o superior |
+| 2 | Editor y kernel apuntando al intérprete del venv | Igual; el kernel del `.ipynb` debe ser el del `.venv` |
+| 3 | Diagnóstico: versión, `sys.executable`, comprobar que el navegador abre | Primera celda del cuaderno: versión, `sys.executable` y, tras encender el servidor, una petición de prueba a `/api/stats` |
+| 4 | Cierre garantizado (`driver.quit()` en `finally`) | `servidor.shutdown()` en `try/finally`, y apagado previo al reejecutar la celda |
+| 5 | Tabla de errores comunes | Sección 10.5 |
+
+### 10.1.2 Preparación paso a paso
+
+| Paso | Acción | Detalle |
+|---|---|---|
+| 1 | Crear el entorno virtual | `python -m venv .venv` |
+| 2 | Activarlo | PowerShell: `.venv\Scripts\Activate.ps1` · macOS y Linux: `source .venv/bin/activate` |
+| 3 | Dejar constancia de versiones | `python -m pip freeze > requirements.txt` (queda sin dependencias) |
+| 4 | Comprobar el intérprete | La ruta que imprime el diagnóstico debe contener `.venv` |
+| 5 | Arrancar la API en un puerto libre | `python servidor_propinas.py` (puerto 8000) o la celda del cuaderno (puerto libre automático) |
+| 6 | Petición de prueba | `GET /api/stats` debe responder 200 con `{"cuentas_repartidas": 0}` |
+| 7 | Ejecutar las pruebas | `python -m unittest test_api_propinas -v` |
 
 ### 10.2 Proceso de defectos (Sesión 8)
 Estados: **Nuevo → Asignado → Corregido → Verificado (prueba de confirmación) → Cerrado**, con retorno a *Reabierto* si la confirmación falla. Tras cada corrección se repite la suite completa (regresión).
@@ -345,9 +378,9 @@ Prioridad (orden de corrección): **P1** inmediata, **P2** antes de la entrega, 
 
 | Métrica | Valor |
 |---|---|
-| Casos automatizados | 86 (IGU 24 · CON 14 · HTT 12 · SES 10 · CTR 6 · SEG 6 · PRO 6 · RED 5 · OPC 3) |
+| Casos automatizados | 87 (IGU 24 · CON 14 · HTT 12 · SES 11 · CTR 6 · SEG 6 · PRO 6 · RED 5 · OPC 3) |
 | Subcasos (`subTest`) por tablas de datos | cientos (150 + 150 aleatorios con oráculo, 300 de *fuzzing*) |
-| Resultado | 86 OK, 0 fallos, 0 errores |
+| Resultado | 87 OK, 0 fallos, 0 errores |
 | Estabilidad | 12 ejecuciones consecutivas sin intermitencias; ≈ 6 s cada una |
 | Análisis de mutantes | 31 introducidos, 31 detectados |
 
@@ -372,6 +405,19 @@ Prioridad (orden de corrección): **P1** inmediata, **P2** antes de la entrega, 
 
 ### 10.4 Métricas de seguimiento
 Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por área (validación, cálculo, protocolo); cobertura de requisitos (sección 7); mutantes detectados; estabilidad (ejecuciones sin intermitencias).
+
+### 10.5 Errores de entorno frecuentes
+
+Adaptación de la tabla de errores comunes de la Sesión 07.
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| `ModuleNotFoundError` al abrir el cuaderno | El editor o el kernel no usa el intérprete del `.venv` | Seleccionar el intérprete del `.venv` y comprobar que `sys.executable` lo contiene |
+| `Address already in use` (Linux, macOS) o `WinError 10048` (Windows) | Puerto ocupado o servidor anterior sin apagar | Elegir otro puerto libre (`iniciar_servidor(0)`) o detener el proceso anterior |
+| `ConnectionRefusedError` en una prueba | El servidor no está en marcha o el puerto no coincide | Hacer `GET /api/stats` antes de lanzar la suite |
+| `ConnectionAbortedError` `WinError 10053` intermitente | El servidor responde sin leer el cuerpo enviado (DEF-001) | Ya corregido con `_descartar_cuerpo()`; si reaparece, revisar esa función |
+| Procesos de Python acumulados tras varias ejecuciones | Pruebas que fallaron sin apagar el servidor | Apagar siempre en `finally`; cerrar a mano los sobrantes |
+| Una prueba pasa sola pero falla con la suite completa | Dependencia del orden o de datos de otra prueba | `reiniciar_datos()` en `setUp` y revisar el estado inicial |
 
 ---
 
@@ -407,7 +453,7 @@ Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por ár
 |---|---|---|
 | Análisis de requisitos y supuestos | hasta 2026-12-09 | Hecho |
 | Diseño de casos y plan (este documento) | 2026-12-09 | Hecho |
-| Desarrollo de la API y automatización (86 casos) | 2026-12-09 | Hecho |
+| Desarrollo de la API y automatización (87 casos) | 2026-12-09 | Hecho |
 | Ejecución de la suite y análisis de mutantes | 2026-12-09 | Hecho |
 | Ejecución de los casos manuales de consola (CC-01 a CC-16) | semana 16 (10–16/12/2026) | Pendiente |
 | Revisión del grupo y entrega final | semana 16 | Pendiente |
