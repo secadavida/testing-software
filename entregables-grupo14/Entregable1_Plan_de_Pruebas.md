@@ -7,7 +7,7 @@
 | Identificador del documento | PP-G14-001 |
 | Versión | 1.0 (borrador para revisión del grupo) |
 | Fecha | 2026-12-09 |
-| Autores | [completar: integrantes del Grupo 14] |
+| Autores | David Agudelo Arboleda, Sebastián Cadavid Ahumada, Integrante 3 |
 | Estructura | Basada en el plan de pruebas de ISO/IEC/IEEE 29119-3 (documentación de pruebas), el estándar que el curso cita en la Sesión 8 |
 | Entregable relacionado | Entregable #2: API y pruebas de API (carpeta `api/`) |
 
@@ -318,6 +318,8 @@ Convención: se ejecuta la aplicación desde cero para cada caso (independencia)
 | Servidor | `http.server.ThreadingHTTPServer` en `127.0.0.1`, puerto libre elegido por el sistema |
 | Datos | En memoria; reinicio en cada prueba |
 
+Buenas prácticas de entorno (Sesión 07): se trabaja en un entorno virtual (`python -m venv .venv`); como no hay dependencias externas, `requirements.txt` solo declara Python 3.9 o superior. La primera celda del cuaderno imprime `sys.executable` y la versión de Python para confirmar que se usa el intérprete esperado. No se usa Selenium: la API se prueba por HTTP, sin navegador.
+
 ```powershell
 cd Entregables_Grupo14\api
 python -m unittest test_api_propinas -v      # suite completa (86 casos)
@@ -390,14 +392,14 @@ Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por ár
 
 ## 12. Roles, cronograma y entregables
 
-### 12.1 Roles (completar con los nombres del grupo)
+### 12.1 Roles
 
 | Rol | Responsabilidad | Responsable |
 |---|---|---|
-| Líder de pruebas | Plan, seguimiento, criterios de salida | [completar] |
-| Diseñador de casos | Particiones, límites, tabla de decisión, casos manuales | [completar] |
-| Automatizador | API y suite `unittest`, análisis de mutantes | [completar] |
-| Ejecutor / reportador | Casos manuales de consola, informes de defectos | [completar] |
+| Líder de pruebas | Plan, seguimiento, criterios de salida | David Agudelo Arboleda |
+| Diseñador de casos | Particiones, límites, tabla de decisión, casos manuales | Sebastián Cadavid Ahumada |
+| Automatizador | API y suite `unittest`, análisis de mutantes | David Agudelo Arboleda |
+| Ejecutor / reportador | Casos manuales de consola, informes de defectos | Integrante 3 |
 
 ### 12.2 Cronograma
 
@@ -418,6 +420,7 @@ Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por ár
 |---|---|
 | Plan de pruebas | `Entregable1_Plan_de_Pruebas.md` |
 | API | `api/servidor_propinas.py`, `api/openapi.yaml` |
+| Cuaderno de la Tarea 2 (API y suite) | `Entregable2_API_Propinas.ipynb` |
 | Casos de prueba automatizados | `api/test_api_propinas.py` |
 | Análisis de mutantes | `api/analisis_de_mutantes.py` |
 | Informe de ejecución y defectos | Sección 10 de este plan |
@@ -429,5 +432,5 @@ Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por ár
 
 | Nombre | Rol | Firma | Fecha |
 |---|---|---|---|
-| [completar] | Líder de pruebas | | |
-| [completar] | Docente / cliente | | |
+| David Agudelo Arboleda | Líder de pruebas | | |
+| Docente del curso | Docente / cliente | | |
