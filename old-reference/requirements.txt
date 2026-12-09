@@ -1,0 +1,2 @@
+# Sin dependencias externas: solo biblioteca estandar (http.server, json, urllib, unittest).
+# Requiere Python >= 3.9.
