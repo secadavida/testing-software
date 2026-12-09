@@ -320,7 +320,7 @@ python -m unittest test_api_propinas -v      # suite completa (87 casos)
 python analisis_de_mutantes.py               # 31 mutantes
 ```
 
-La misma API y la misma suite están en el cuaderno `Entregable2_API_Propinas.ipynb` (formato acordado para la Tarea 2), que se ejecuta de arriba abajo y se regenera con `python generar_notebook.py`.
+La misma API y la misma suite están en el cuaderno `Entregable2_API_Propinas.ipynb` (formato acordado para la Tarea 2), que se ejecuta de arriba abajo.
 
 Las pruebas arrancan su propio servidor en un puerto libre, por lo que no hace falta tener la API encendida.
 
