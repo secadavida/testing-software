@@ -41,7 +41,7 @@ Reglas de negocio centrales (modelo verbal):
 
 | ID | Objeto | Descripción | Cómo se prueba |
 |---|---|---|---|
-| OP-1 | **API REST de Propinas** v1.0 (`api/servidor_propinas.py`) | Expone por HTTP/JSON la lógica de negocio RF-03 a RF-18 | Automatizada: `unittest` + `urllib` (Sesión 10) |
+| OP-1 | **API REST de Propinas** v1.0 (`api/servidor_propinas.py`) | Expone por HTTP/JSON la lógica de negocio RF-03 a RF-18, según el Contrato de la Fase 0 del grupo (rutas `/api/...`) | Automatizada: `unittest` + `urllib` (Sesión 10) |
 | OP-2 | **Aplicación de consola** (modelo verbal, RF-01 a RF-18) | Menú, solicitud de datos y mensajes de error por consola | Manual guiada, con los casos de la sección 8 |
 
 > **Supuesto A-00.** El código de la aplicación de consola no formó parte del material entregado; solo su modelo verbal y sus 18 requisitos. El plan supone que la consola y la API comparten las mismas reglas de cálculo y validación (el modelo verbal es el oráculo de ambas). Los requisitos exclusivos de la interfaz de texto (RF-01, RF-02 y la parte de menú de RF-17) no se pueden probar por API y se cubren con los casos manuales de la sección 8.
@@ -116,7 +116,7 @@ Ver sección 2. La trazabilidad completa de requisito a caso de prueba está en 
 | Nivel | Qué verifica | Cómo |
 |---|---|---|
 | Componente (lógica de cálculo) | Fórmulas, redondeo, validadores | Cubierto a través de la API, con oráculo independiente (RED-01/02) |
-| Integración / API | Rutas, métodos, códigos de estado, cabeceras, contrato | `unittest` + `urllib`, 84 casos automatizados |
+| Integración / API | Rutas, métodos, códigos de estado, cabeceras, contrato | `unittest` + `urllib`, 86 casos automatizados |
 | Sistema (consola) | Flujos completos de usuario | 16 casos manuales (sección 8) |
 | Aceptación | Los 18 RF cumplidos | Matriz de trazabilidad + criterios de salida (sección 9) |
 
@@ -133,7 +133,7 @@ Tipos: funcional (principal), de contrato, de seguridad/robustez (solo lo aplica
 | **Oráculo independiente** | Cálculo paralelo con enteros y fracciones (sin compartir código con la API), con 150 + 150 casos aleatorios de semilla fija |
 | **Relación metamórfica** | Si todos consumen igual, "según consumo" debe dar lo mismo que "partes iguales" (CON-40) |
 | **Adivinanza de errores / fuzzing** | 300 combinaciones aleatorias de tipos y valores: nunca debe haber un 5xx (SEG-04) |
-| **Análisis de mutantes** | 28 defectos introducidos a propósito en la API; la suite debe detectarlos (sección 10.3) |
+| **Análisis de mutantes** | 31 defectos introducidos a propósito en la API; la suite debe detectarlos (sección 10.3) |
 
 ### 5.3 Capas de verificación de cada respuesta
 Siguiendo la Sesión 10: **estado** HTTP → **cabeceras** (`Content-Type`, `Location`, `Allow`) → **estructura** (esquema) → **valores** (importes calculados a mano) → **efectos** (el contador y la lista de repartos cambian, o no cambian, según corresponda).
@@ -190,7 +190,7 @@ En el reparto según consumo la cantidad de comensales es la **longitud de la li
 | Partición | Valores | Válida | Límites | Casos |
 |---|---|---|---|---|
 | Menor que 0 | < 0 | No | **−0.01**; −1 | IGU-40 |
-| Sugeridos | 0, 10, 15, 20 | **Sí** | los cuatro | IGU-02, OPC-03 |
+| Sugeridos | 0, 10, 15, 20 | **Sí** | los cuatro | IGU-02, OPC-01, OPC-02 |
 | Personalizado válido | 0 – 50 | **Sí** | **0**; 0.01; 12.5; 49.99; **50** | IGU-42, IGU-43 |
 | Mayor que 50 | > 50 | No | **50.01**; 100 | IGU-40 |
 | Tipo incorrecto / ausente | "10", true, null | No | — | IGU-40, IGU-41 |
@@ -202,7 +202,7 @@ En el reparto según consumo la cantidad de comensales es la **longitud de la li
 | Cuenta válida (> 0) | S | **N** | S | S | **N** |
 | Comensales válidos (1–50) | S | S | **N** | S | **N** |
 | Porcentaje válido (0–50) | S | S | S | **N** | S |
-| **Acción** | Calcula y registra (201) | 400 campo `cuenta` | 400 campo `comensales` | 400 campo `porcentaje_propina` | 400 (se informa el primer error: `cuenta`) |
+| **Acción** | Calcula y registra (201) | 400 mensaje sobre `cuenta` | 400 mensaje sobre `comensales` | 400 mensaje sobre `porcentaje` | 400 (se informa el primer error: `cuenta`) |
 | Casos | IGU-01 | IGU-20 | IGU-30 | IGU-40 | combinados en SEG-04 |
 
 Los datos inválidos no deben dejar efectos (no se crea el reparto ni cambia el contador): IGU-50.
@@ -214,7 +214,7 @@ Los datos inválidos no deben dejar efectos (no se crea el reparto ni cambia el 
  [Sesión con 0] ─────────► [Sesión con n] ─────────► [Sesión con n+1]
       ▲   │ POST inválido        │ POST inválido
       │   └────(sin cambio)──────┘
-      └──────────── DELETE /sesion (cualquier estado) ───────────┘
+   DELETE /api/repartos/{id} (n → n−1, si el id existe)
 ```
 
 | Transición | Resultado esperado | Caso |
@@ -222,7 +222,7 @@ Los datos inválidos no deben dejar efectos (no se crea el reparto ni cambia el 
 | Estado inicial | contador = 0 | SES-01 |
 | Reparto válido (cualquier modo) | contador +1 y se puede repartir otra cuenta | SES-02 |
 | Intento inválido | contador sin cambio (transición inválida) | SES-03 |
-| `DELETE /sesion` | contador 0, lista vacía, identificadores reinician en 1 | SES-04 |
+| `DELETE /api/repartos/{id}` | 204 sin cuerpo; el reparto deja de existir (404) y el contador baja en uno; los ids no se reutilizan | SES-04, SES-10 |
 | Transición no válida por método | `405` con cabecera `Allow`, sin efectos | HTT-02, HTT-03 |
 
 ---
@@ -238,16 +238,16 @@ Los identificadores **IGU/CON/RED/OPC/SES/CTR/HTT/SEG/PRO** son los de `api/test
 | RF-03 | Solicitar la cuenta | IGU-12, IGU-21 | CC-03 |
 | RF-04 | Error si cuenta/consumo ≤ 0 o no numérico | IGU-20/21/22/23, IGU-50, CON-20, CON-22, HTT-04 | CC-09, CC-12 |
 | RF-05 | Solicitar número de comensales | IGU-31, CON-05, CON-06, CON-20, CON-21 | CC-03, CC-05 |
-| RF-06 | Error si comensales no es entero 1–50 | IGU-04, IGU-11, IGU-30, IGU-32, OPC-02 | CC-10, CC-15 |
+| RF-06 | Error si comensales no es entero 1–50 | IGU-04, IGU-11, IGU-30, IGU-32 | CC-10, CC-15 |
 | RF-07 | Pedir el consumo de cada comensal por su número | CON-05, CON-07, CON-22 | CC-05, CC-12 |
-| RF-08 | Opciones 0/10/15/20 y personalizado | OPC-01/02/03, IGU-02, IGU-41, CTR-04 | CC-03, CC-07 |
-| RF-09 | Error si el personalizado no está entre 0 y 50 | IGU-03, IGU-40, IGU-42, CON-30, OPC-02 | CC-11 |
+| RF-08 | Opciones 0/10/15/20 y personalizado | OPC-01/02/03, IGU-02, IGU-41 | CC-03, CC-07 |
+| RF-09 | Error si el personalizado no está entre 0 y 50 | IGU-03, IGU-40, IGU-42, CON-30, OPC-03 | CC-11 |
 | RF-10 | Propina = cuenta × % ÷ 100 | IGU-01/02/03/43, RED-01 | CC-03, CC-04 |
 | RF-11 | Pago en iguales = (cuenta + propina) ÷ n | IGU-01, IGU-04, CON-40, RED-01 | CC-03, CC-04 |
 | RF-12 | Cuenta = suma de consumos | CON-01, CON-02, RED-02 | CC-05, CC-06 |
-| RF-13 | Pago por consumo = consumo + % de ese consumo | CON-01, CON-03, CON-40, RED-02 | CC-05, CC-06 |
+| RF-13 | Pago por consumo = consumo + % de ese consumo | CON-01, CON-03, CON-40, CON-41, RED-02 | CC-05, CC-06 |
 | RF-14 | Redondeo a dos decimales | IGU-08, IGU-09, CON-08, RED-01/02/04 | CC-04, CC-06 |
-| RF-15 | Ajuste al primer comensal | IGU-05/06/07/10, CON-04, RED-01/02/03/05 | CC-04, CC-06 |
+| RF-15 | Ajuste al primer comensal | IGU-05/06/07/10, CON-04, CON-41, RED-01/02/03/05 | CC-04, CC-06 |
 | RF-16 | Mostrar cuenta, propina, total y pago de cada uno | IGU-01, CON-07, CTR-01/02/03, SES-05/06/07/08/09, RED-04 | CC-03 a CC-07 |
 | RF-17 | Volver al menú tras cada resultado | SES-02 (se puede repartir otra cuenta) | CC-13 |
 | RF-18 | Mostrar cuántas cuentas se repartieron y salir | SES-01/02/03/04/06, IGU-50, CTR-04 | CC-14, CC-16 |
@@ -294,11 +294,11 @@ Convención: se ejecuta la aplicación desde cero para cada caso (independencia)
 | Criterio | Meta | Resultado |
 |---|---|---|
 | Requisitos con al menos un caso diseñado | 18/18 | 18/18 |
-| Casos automatizados ejecutados | 100 % | 84/84 |
-| Casos automatizados que pasan | 100 % | 84/84 |
+| Casos automatizados ejecutados | 100 % | 86/86 |
+| Casos automatizados que pasan | 100 % | 86/86 |
 | Defectos críticos o mayores abiertos | 0 | 0 |
 | Ejecuciones consecutivas estables (sin intermitencias) | ≥ 10 | 12 |
-| Mutantes detectados por la suite | ≥ 90 % | 28/28 (100 %) |
+| Mutantes detectados por la suite | ≥ 90 % | 31/31 (100 %) |
 | Casos manuales de consola ejecutados | 100 % | **Pendiente** (requiere la aplicación de consola) |
 
 ### 9.3 Criterios de suspensión y reanudación
@@ -320,8 +320,8 @@ Convención: se ejecuta la aplicación desde cero para cada caso (independencia)
 
 ```powershell
 cd Entregables_Grupo14\api
-python -m unittest test_api_propinas -v      # suite completa (84 casos)
-python analisis_de_mutantes.py               # 28 mutantes
+python -m unittest test_api_propinas -v      # suite completa (86 casos)
+python analisis_de_mutantes.py               # 31 mutantes
 python servidor_propinas.py                  # levanta la API en http://127.0.0.1:8000
 ```
 
@@ -343,11 +343,11 @@ Prioridad (orden de corrección): **P1** inmediata, **P2** antes de la entrega, 
 
 | Métrica | Valor |
 |---|---|
-| Casos automatizados | 84 (IGU 24 · CON 13 · HTT 12 · SES 9 · CTR 6 · SEG 6 · PRO 6 · RED 5 · OPC 3) |
+| Casos automatizados | 86 (IGU 24 · CON 14 · HTT 12 · SES 10 · CTR 6 · SEG 6 · PRO 6 · RED 5 · OPC 3) |
 | Subcasos (`subTest`) por tablas de datos | cientos (150 + 150 aleatorios con oráculo, 300 de *fuzzing*) |
-| Resultado | 84 OK, 0 fallos, 0 errores |
+| Resultado | 86 OK, 0 fallos, 0 errores |
 | Estabilidad | 12 ejecuciones consecutivas sin intermitencias; ≈ 6 s cada una |
-| Análisis de mutantes | 28 introducidos, 28 detectados |
+| Análisis de mutantes | 31 introducidos, 31 detectados |
 
 **Defecto encontrado por las pruebas y corregido**
 
@@ -357,7 +357,7 @@ Prioridad (orden de corrección): **P1** inmediata, **P2** antes de la entrega, 
 | Título | Respuestas 405 y 413 se pierden: el cliente recibe "conexión abortada" en vez del código de estado |
 | Objeto / entorno | API v1.0, Windows 11, Python 3.12, `urllib` |
 | Detectado por | HTT-12 (cuerpo de 65 537 bytes, valor límite) y, de forma intermitente, CTR-05 y HTT-02 (`PATCH`/`PUT` con cuerpo sobre una ruta que no lo usa) |
-| Pasos para reproducir | Enviar `POST /repartos/iguales` con un cuerpo de 65 537 bytes, o `PATCH /sesion` con `{"x": 1}`, y leer la respuesta (falla en algunas ejecuciones) |
+| Pasos para reproducir | Enviar `POST /api/repartos/iguales` con un cuerpo de 65 537 bytes, o `PATCH /api/stats` con `{"x": 1}`, y leer la respuesta (falla en algunas ejecuciones) |
 | Resultado esperado | `405` (o `413`) con su cuerpo JSON de error |
 | Resultado real | `ConnectionAbortedError [WinError 10053]` en el cliente, de forma intermitente |
 | Causa raíz | El servidor respondía y cerraba la conexión **sin leer el cuerpo que el cliente aún enviaba**; el sistema operativo reinicia la conexión y la respuesta no llega |
@@ -382,8 +382,8 @@ Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por ár
 | R-03 | Errores de punto flotante en el dinero | Media | Alto | La API usa `Decimal`; la suite compara en centavos enteros y con un oráculo de fracciones |
 | R-04 | Pruebas intermitentes por red o concurrencia | Baja | Medio | Servidor local en puerto libre; 12 ejecuciones estables; DEF-001 resuelto |
 | R-05 | Pruebas que dependen del orden | Baja | Medio | Accesorio fresco en cada `setUp`; PRO-06 |
-| R-06 | Sin autenticación, cualquier cliente local puede reiniciar la sesión (`DELETE /sesion`) | Media | Bajo | Fuera de alcance por diseño; documentado. Con usuarios reales se necesitaría API1/API2 |
-| R-07 | La suite pasa pero no detecta defectos reales | Media | Alto | Análisis de mutantes (28/28) y oráculo independiente |
+| R-06 | Sin autenticación, cualquier cliente local puede eliminar repartos (`DELETE /api/repartos/{id}`) | Media | Bajo | Fuera de alcance por diseño; documentado. Con usuarios reales se necesitaría API1/API2 |
+| R-07 | La suite pasa pero no detecta defectos reales | Media | Alto | Análisis de mutantes (31/31) y oráculo independiente |
 | R-08 | Poco tiempo antes de la entrega final (semanas 15–16) | Media | Medio | Automatización ya terminada; solo queda ejecutar lo manual |
 
 ---
@@ -405,7 +405,7 @@ Casos ejecutados / diseñados; casos que pasan; defectos por severidad y por ár
 |---|---|---|
 | Análisis de requisitos y supuestos | hasta 2026-12-09 | Hecho |
 | Diseño de casos y plan (este documento) | 2026-12-09 | Hecho |
-| Desarrollo de la API y automatización (84 casos) | 2026-12-09 | Hecho |
+| Desarrollo de la API y automatización (86 casos) | 2026-12-09 | Hecho |
 | Ejecución de la suite y análisis de mutantes | 2026-12-09 | Hecho |
 | Ejecución de los casos manuales de consola (CC-01 a CC-16) | semana 16 (10–16/12/2026) | Pendiente |
 | Revisión del grupo y entrega final | semana 16 | Pendiente |

@@ -2,21 +2,20 @@
 
 ### 1.1 Propósito y tecnología
 
-La API del proyecto 14 expone por HTTP/JSON la lógica de negocio de la aplicación **Propinas y división de cuenta**: calcular la propina, repartir una cuenta entre los comensales (en partes iguales o según el consumo de cada uno), redondear a dos decimales y llevar la cuenta de los repartos de la sesión. Se desarrolló siguiendo la guía de la Sesión 10: **solo biblioteca estándar de Python** (`http.server` para el servidor, `json` y `decimal` para los datos, `unittest` y `urllib` para las pruebas), sin instalar dependencias.
+La API del proyecto 14 expone por HTTP/JSON la lógica de negocio de la aplicación **Propinas y división de cuenta**: calcular la propina, repartir una cuenta entre los comensales (en partes iguales o según el consumo de cada uno), redondear a dos decimales y llevar la cuenta de los repartos de la sesión. Implementa el **Contrato de la Fase 0** del grupo (rutas `/api/...`) y se desarrolló siguiendo la guía de la Sesión 10: **solo biblioteca estándar de Python** (`http.server` para el servidor, `json` y `decimal` para los datos, `unittest` y `urllib` para las pruebas), sin instalar dependencias.
 
 ### 1.2 Especificación
 
 | Método | Ruta | Qué hace | Respuestas |
 |---|---|---|---|
-| GET | `/propinas/opciones` | Porcentajes sugeridos (0, 10, 15, 20), rango personalizado (0–50) y rango de comensales (1–50) | 200 |
-| POST | `/repartos/iguales` | Reparte en partes iguales | 201 con `Location`, 400, 413 |
-| POST | `/repartos/consumo` | Reparte según el consumo de cada comensal | 201 con `Location`, 400, 413 |
-| GET | `/repartos` | Lista los repartos de la sesión | 200 |
-| GET | `/repartos/{id}` | Devuelve un reparto | 200, 404 |
-| GET | `/sesion` | Cuántas cuentas se repartieron en la sesión | 200 |
-| DELETE | `/sesion` | Inicia una sesión nueva | 204 |
+| POST | `/api/repartos/iguales` | Crea un reparto en partes iguales | 201 con `Location`, 400, 413 |
+| POST | `/api/repartos/consumo` | Crea un reparto según el consumo de cada comensal | 201 con `Location`, 400, 413 |
+| GET | `/api/repartos` | Lista los repartos de la sesión | 200 |
+| GET | `/api/repartos/{id}` | Devuelve un reparto | 200, 404 |
+| DELETE | `/api/repartos/{id}` | Elimina un reparto | 204 sin cuerpo, 404 |
+| GET | `/api/stats` | Cuántas cuentas se repartieron en la sesión | 200 |
 
-Cualquier otro método sobre una ruta conocida responde **405** con la cabecera `Allow`; una ruta desconocida responde **404**. Todo error tiene la forma `{"error": "...", "campo": "..."}`. El contrato completo está en `api/openapi.yaml` (OpenAPI 3.1).
+Cualquier otro método sobre una ruta conocida responde **405** con la cabecera `Allow`; una ruta desconocida responde **404**. Todo error tiene la forma `{"error": "mensaje"}`. El contrato completo está en `api/openapi.yaml` (OpenAPI 3.1).
 
 ### 1.3 Reglas de los datos
 
@@ -25,7 +24,7 @@ Cualquier otro método sobre una ruta conocida responde **405** con la cabecera 
 | `cuenta` y cada elemento de `consumos` | Número mayor que cero (mínimo 0.01 al redondear) y no mayor que 1 000 000 000 |
 | `comensales` | Entero entre 1 y 50 |
 | `consumos` | Lista de 1 a 50 números; el elemento *i* es el consumo del comensal *i* |
-| `porcentaje_propina` | Número entre 0 y 50 (0, 10, 15 y 20 son las opciones sugeridas) |
+| `porcentaje` | Número entre 0 y 50 (0, 10, 15 y 20 son las opciones ofrecidas) |
 | Redondeo | Dos decimales, mitad hacia arriba. La diferencia de redondeo se suma o resta al pago del primer comensal |
 | Cuerpo de la petición | JSON válido que sea un objeto, de máximo 64 KB |
 
@@ -33,16 +32,14 @@ Los campos adicionales se ignoran: el cliente no puede imponer `id`, `total` ni 
 
 ### 1.4 Ejemplo
 
-Petición `POST /repartos/iguales` con `{"cuenta": 100, "porcentaje_propina": 10, "comensales": 3}`. Respuesta **201** con la cabecera `Location: /repartos/1`:
+Petición `POST /api/repartos/iguales` con `{"cuenta": 100, "porcentaje": 10, "comensales": 3}`. Respuesta **201** con la cabecera `Location: /api/repartos/1`:
 
 ```
-{"id": 1, "tipo": "iguales", "cuenta": 100.0, "porcentaje_propina": 10.0, "propina": 10.0,
- "total": 110.0, "comensales": 3,
- "pagos": [{"comensal": 1, "pago": 36.66}, {"comensal": 2, "pago": 36.67}, {"comensal": 3, "pago": 36.67}],
- "ajuste_redondeo": -0.01}
+{"id": 1, "tipo": "iguales", "cuenta": 100.0, "porcentaje": 10.0, "propina": 10.0, "total": 110.0,
+ "pagos": [36.66, 36.67, 36.67], "comensales": 3}
 ```
 
-Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de −0.01 se resta al primer comensal (RF-15).
+Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de −0.01 se resta al primer comensal (RF-15). En el reparto por consumo la respuesta incluye además la lista `consumos`.
 
 ## 2. Decisiones de diseño
 
@@ -80,19 +77,19 @@ Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de 
 | Seguridad (OWASP API 2023) | Asignación masiva (API3), consumo de recursos (API4), mensajes de error (API8) | SEG-01 a SEG-06, HTT-06 a HTT-12 |
 | *Fuzzing* con semilla fija | 300 combinaciones aleatorias de tipos y valores: nunca debe haber un 5xx | SEG-04 |
 | Propiedades de los métodos | GET seguro e idempotente, POST no idempotente, DELETE idempotente | PRO-01 a PRO-04 |
-| Análisis de mutantes | 28 defectos introducidos a propósito | sección 6 |
+| Análisis de mutantes | 31 defectos introducidos a propósito | sección 6 |
 
 ## 4. Casos de prueba automatizados
 
-La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 6 · HTT 12 · SEG 6 · PRO 6). Varios casos recorren tablas de datos con `subTest`, de modo que el número de verificaciones individuales es mucho mayor. Cada método de `api/test_api_propinas.py` lleva su identificador en el docstring.
+La suite tiene **86 casos** (OPC 3 · IGU 24 · CON 14 · RED 5 · SES 10 · CTR 6 · HTT 12 · SEG 6 · PRO 6). Varios casos recorren tablas de datos con `subTest`, de modo que el número de verificaciones individuales es mucho mayor. Cada método de `api/test_api_propinas.py` lleva su identificador en el docstring.
 
 ### Opciones de propina y límites (`PruebasOpciones`, 3 casos)
 
 | ID | Qué verifica |
 |---|---|
-| OPC-01 | RF-08: GET /propinas/opciones responde 200 con JSON. |
-| OPC-02 | RF-08/RF-06/RF-09: porcentajes 0,10,15,20; personalizado 0-50; comensales 1-50. |
-| OPC-03 | RF-08: toda opción que la API anuncia debe poder usarse (consistencia). |
+| OPC-01 | RF-08/10: 0, 10, 15 y 20 % sobre 200 en partes iguales. |
+| OPC-02 | RF-08: 0, 10, 15 y 20 % también se aceptan en el reparto según consumo. |
+| OPC-03 | RF-08/09: 10, 10.0 y 10.00 son el mismo porcentaje. |
 
 ### Reparto en partes iguales (`PruebasRepartoIguales`, 24 casos)
 
@@ -118,12 +115,12 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 | IGU-31 | RF-05: sin el campo 'comensales' -> 400. |
 | IGU-32 | RF-06: 1, 2, 49 y 50 comensales -> 201 (valores límite y vecinos). |
 | IGU-40 | RF-09: fuera de 0-50, de otro tipo o ausente -> 400. |
-| IGU-41 | RF-08: sin el campo 'porcentaje_propina' -> 400. |
+| IGU-41 | RF-08: sin el campo 'porcentaje' -> 400. |
 | IGU-42 | RF-09: 0, 0.01, 12.5, 49.99 y 50 -> 201. |
 | IGU-43 | RF-10: en el límite superior, 50 % de 100 = 50. |
 | IGU-50 | RF-04/RF-18: un intento rechazado no deja efectos. |
 
-### Reparto según consumo (`PruebasRepartoConsumo`, 13 casos)
+### Reparto según consumo (`PruebasRepartoConsumo`, 14 casos)
 
 | ID | Qué verifica |
 |---|---|
@@ -133,13 +130,14 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 | CON-04 | RF-15: [10, 20.5, 15.25] + 15 % -> total 52.61, pagos suman 52.62; el primero paga 11.49. |
 | CON-05 | RF-05/07: un solo comensal (límite inferior) paga todo con propina. |
 | CON-06 | RF-05: 50 consumos son válidos y la suma de pagos iguala el total. |
-| CON-07 | RF-07/16: el consumo i-ésimo corresponde al comensal i. |
+| CON-07 | RF-07/16: el consumo i-ésimo corresponde al comensal i (pagos y consumos en el mismo orden). |
 | CON-08 | RF-14: 10.005 -> 10.01 y 0.004 se rechaza (redondea a cero). |
 | CON-20 | RF-04/05: lista vacía, >50 elementos, tipo erróneo o elemento inválido -> 400. |
 | CON-21 | RF-05: sin el campo 'consumos' -> 400. |
 | CON-22 | RF-04/07: el mensaje identifica la posición del consumo inválido. |
 | CON-30 | RF-09: mismas reglas de porcentaje que en el reparto igual. |
 | CON-40 | RF-11/13: si todos consumen lo mismo, ambos modos dan el mismo resultado (relación metamórfica). |
+| CON-41 | RF-13/15: los dos ejemplos numéricos del Contrato (§4) dan exactamente lo documentado. |
 
 ### Redondeo e invariantes (oráculo independiente) (`PruebasInvariantes`, 5 casos)
 
@@ -151,18 +149,19 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 | RED-04 | RF-14/16: total = cuenta + propina y ningún valor de dinero tiene más de 2 decimales. |
 | RED-05 | RF-15: el ajuste al primer comensal no puede dejarlo con un pago negativo. |
 
-### Sesión: contador, consulta y transición de estados (`PruebasSesion`, 9 casos)
+### Sesión: contador, consulta y transición de estados (`PruebasSesion`, 10 casos)
 
 | ID | Qué verifica |
 |---|---|
 | SES-01 | RF-18: estado inicial -> 0 cuentas repartidas. |
 | SES-02 | RF-17/18: tras cada resultado se puede repartir otra cuenta y el contador sube. |
 | SES-03 | RF-18: transición inválida -> el estado no cambia. |
-| SES-04 | RF-18: DELETE /sesion -> 204 sin cuerpo; contador y lista en cero; ids vuelven a 1. |
+| SES-04 | RF-18: DELETE /api/repartos/{id} -> 204 sin cuerpo; luego GET da 404 y el contador baja. |
 | SES-05 | RF-16: 201 + Location; GET de esa dirección devuelve el mismo reparto. |
-| SES-06 | RF-16/18: GET /repartos devuelve todos los repartos en orden. |
-| SES-07 | RF-16: GET /repartos/{id} de algo que no existe -> 404 con mensaje. |
-| SES-08 | RF-16: /repartos/abc y /repartos/-1 -> 404. |
+| SES-06 | RF-16/18: GET /api/repartos devuelve todos los repartos en orden. |
+| SES-07 | RF-16: GET y DELETE de un id que no existe -> 404 con mensaje, sin efectos. |
+| SES-08 | RF-16: /api/repartos/abc y /api/repartos/-1 -> 404. |
+| SES-10 | RF-16: el servidor asigna ids 1, 2, 3...; tras eliminar el 2, el siguiente es el 4. |
 | SES-09 | RF-16: crear nuevos repartos no altera los anteriores. |
 
 ### Contrato (esquemas) (`PruebasContrato`, 6 casos)
@@ -172,9 +171,9 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 | CTR-00 | El validador de esquemas detecta campo faltante, tipo erróneo y campo extra. |
 | CTR-01 | RF-16: la respuesta del reparto igual cumple el contrato. |
 | CTR-02 | RF-16: la respuesta del reparto por consumo cumple el contrato. |
-| CTR-03 | RF-16: GET /repartos y GET /repartos/{id} cumplen el contrato. |
-| CTR-04 | RF-08/18: /sesion y /propinas/opciones cumplen el contrato. |
-| CTR-05 | Todo 4xx devuelve {"error": texto[, "campo": texto]}. |
+| CTR-03 | RF-16: GET /api/repartos y GET /api/repartos/{id} cumplen el contrato. |
+| CTR-04 | RF-18: /api/stats cumple el contrato, con la lista vacía y con repartos. |
+| CTR-05 | Todo 4xx devuelve exactamente {"error": texto}. |
 
 ### Protocolo HTTP: rutas, métodos y cuerpos (`PruebasProtocoloHTTP`, 12 casos)
 
@@ -189,7 +188,7 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 | HTT-07 | Un cuerpo justo bajo el límite de bytes no se rechaza por tamaño (aunque falle la validación). |
 | HTT-12 | API4:2023, valores límite: exactamente 65 536 bytes se procesa; 65 537 se rechaza con 413. |
 | HTT-08 | API4:2023: 60 000 corchetes anidados -> 400 y el servidor sigue vivo. |
-| HTT-09 | /repartos/ y /repartos?x=1 son la misma colección. |
+| HTT-09 | /api/repartos/ y /api/repartos?x=1 son la misma colección. |
 | HTT-10 | Capa de cabeceras: Content-Type application/json; charset=utf-8 en éxito y en error. |
 | HTT-11 | Documenta el comportamiento: la API valida el cuerpo, no la cabecera Content-Type. |
 
@@ -210,7 +209,7 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 |---|---|
 | PRO-01 | GET no modifica nada: dos consultas seguidas dan lo mismo. |
 | PRO-02 | POST no es idempotente: la misma petición dos veces crea dos repartos distintos. |
-| PRO-03 | DELETE /sesion es idempotente: 204 las dos veces y el mismo estado. |
+| PRO-03 | DELETE es idempotente en su efecto: 204 y luego 404, pero el estado es el mismo. |
 | PRO-04 | Los mismos datos siempre dan los mismos importes (50 repeticiones). |
 | PRO-05 | Señal de rendimiento: las operaciones principales responden en menos de 1 s. |
 | PRO-06 | Independencia: el contador de una prueba no depende de las anteriores. |
@@ -219,19 +218,19 @@ La suite tiene **84 casos** (OPC 3 · IGU 24 · CON 13 · RED 5 · SES 9 · CTR 
 
 | Métrica | Resultado |
 |---|---|
-| Casos automatizados ejecutados | 84 |
-| Casos que pasan | 84 (100 %) |
+| Casos automatizados ejecutados | 86 |
+| Casos que pasan | 86 (100 %) |
 | Fallos y errores | 0 |
 | Estabilidad | 12 ejecuciones consecutivas sin intermitencias, de unos 6 segundos cada una |
 | Casos aleatorios con oráculo independiente | 150 (partes iguales) + 150 (consumo) |
 | Casos de *fuzzing* | 300, ninguno con respuesta 5xx |
-| Mutantes detectados | 28 de 28 |
+| Mutantes detectados | 31 de 31 |
 | Requisitos con caso automatizado | 17 de 18 (RF-01, el menú de la consola, solo se prueba por consola) |
 | Defectos encontrados | 1 (DEF-001, corregido y verificado) |
 
 ## 6. Análisis de mutantes
 
-Es la versión automática del ejercicio "para seguir practicando" de la Sesión 10: se introduce un defecto en una copia de la API, se ejecuta la suite completa y se espera que alguna prueba falle. Un mutante que sobrevive revela un hueco en la suite. El script `api/analisis_de_mutantes.py` ejecuta los 28 mutantes.
+Es la versión automática del ejercicio "para seguir practicando" de la Sesión 10: se introduce un defecto en una copia de la API, se ejecuta la suite completa y se espera que alguna prueba falle. Un mutante que sobrevive revela un hueco en la suite. El script `api/analisis_de_mutantes.py` ejecuta los 31 mutantes.
 
 | ID | Defecto introducido en la API | Resultado |
 |---|---|---|
@@ -251,7 +250,10 @@ Es la versión automática del ejercicio "para seguir practicando" de la Sesión
 | M13 | crear responde 200 en vez de 201 | Detectado |
 | M14 | falta la cabecera Location | Detectado |
 | M15 | 405 sin cabecera Allow | Detectado |
-| M16 | DELETE /sesion no reinicia | Detectado |
+| M16 | DELETE no elimina el reparto | Detectado |
+| M16b | DELETE responde 200 en vez de 204 | Detectado |
+| M16c | el reparto por consumo no devuelve los consumos | Detectado |
+| M16d | el servidor reutiliza ids tras eliminar | Detectado |
 | M17 | el límite de cuerpo se duplica | Detectado |
 | M18 | el límite de cuerpo es exclusivo en el borde | Detectado |
 | M19 | consumos: máximo 51 elementos | Detectado |
@@ -264,7 +266,7 @@ Es la versión automática del ejercicio "para seguir practicando" de la Sesión
 | M27 | contador de sesión cuenta de más | Detectado |
 | M28 | ruta con barra final no se acepta | Detectado |
 
-En el primer análisis sobrevivió un mutante: aceptar una cuenta de 0 quedaba oculto detrás de la validación "redondea a 0.00". Se añadió el caso IGU-23, que exige el mensaje "mayor que cero" de RF-04, y en el análisis final no quedó ningún sobreviviente. Resultado: **28 mutantes, 28 detectados**.
+En el primer análisis sobrevivió un mutante: aceptar una cuenta de 0 quedaba oculto detrás de la validación "redondea a 0.00". Se añadió el caso IGU-23, que exige el mensaje "mayor que cero" de RF-04, y en el análisis final no quedó ningún sobreviviente. Resultado: **31 mutantes, 31 detectados**.
 
 ## 7. Defecto encontrado durante las pruebas
 
@@ -273,7 +275,7 @@ En el primer análisis sobrevivió un mutante: aceptar una cuenta de 0 quedaba o
 | ID | DEF-001 |
 | Título | Las respuestas 405 y 413 se pierden: el cliente recibe "conexión abortada" en vez del código de estado |
 | Detectado por | HTT-12 (cuerpo de 65 537 bytes) y, de forma intermitente, CTR-05 y HTT-02 (`PATCH` o `PUT` con cuerpo sobre una ruta que no lo usa) |
-| Pasos para reproducir | Enviar `POST /repartos/iguales` con 65 537 bytes, o `PATCH /sesion` con `{"x": 1}`, y leer la respuesta (falla en algunas ejecuciones) |
+| Pasos para reproducir | Enviar `POST /api/repartos/iguales` con 65 537 bytes, o `PATCH /api/stats` con `{"x": 1}`, y leer la respuesta (falla en algunas ejecuciones) |
 | Resultado esperado | `405` o `413` con su cuerpo JSON de error |
 | Resultado real | `ConnectionAbortedError [WinError 10053]` en el cliente |
 | Causa raíz | El servidor respondía y cerraba la conexión sin leer el cuerpo que el cliente aún enviaba; el sistema operativo reinicia la conexión y la respuesta no llega |
@@ -291,16 +293,16 @@ En el primer análisis sobrevivió un mutante: aceptar una cuenta de 0 quedaba o
 | RF-03 | Solicitar la cuenta | IGU-12, IGU-21 |
 | RF-04 | Error si cuenta/consumo ≤ 0 o no numérico | IGU-20/21/22/23, IGU-50, CON-20, CON-22, HTT-04 |
 | RF-05 | Solicitar número de comensales | IGU-31, CON-05, CON-06, CON-20, CON-21 |
-| RF-06 | Error si comensales no es entero 1–50 | IGU-04, IGU-11, IGU-30, IGU-32, OPC-02 |
+| RF-06 | Error si comensales no es entero 1–50 | IGU-04, IGU-11, IGU-30, IGU-32 |
 | RF-07 | Pedir el consumo de cada comensal por su número | CON-05, CON-07, CON-22 |
-| RF-08 | Opciones 0/10/15/20 y personalizado | OPC-01/02/03, IGU-02, IGU-41, CTR-04 |
-| RF-09 | Error si el personalizado no está entre 0 y 50 | IGU-03, IGU-40, IGU-42, CON-30, OPC-02 |
+| RF-08 | Opciones 0/10/15/20 y personalizado | OPC-01/02/03, IGU-02, IGU-41 |
+| RF-09 | Error si el personalizado no está entre 0 y 50 | IGU-03, IGU-40, IGU-42, CON-30, OPC-03 |
 | RF-10 | Propina = cuenta × % ÷ 100 | IGU-01/02/03/43, RED-01 |
 | RF-11 | Pago en iguales = (cuenta + propina) ÷ n | IGU-01, IGU-04, CON-40, RED-01 |
 | RF-12 | Cuenta = suma de consumos | CON-01, CON-02, RED-02 |
-| RF-13 | Pago por consumo = consumo + % de ese consumo | CON-01, CON-03, CON-40, RED-02 |
+| RF-13 | Pago por consumo = consumo + % de ese consumo | CON-01, CON-03, CON-40, CON-41, RED-02 |
 | RF-14 | Redondeo a dos decimales | IGU-08, IGU-09, CON-08, RED-01/02/04 |
-| RF-15 | Ajuste al primer comensal | IGU-05/06/07/10, CON-04, RED-01/02/03/05 |
+| RF-15 | Ajuste al primer comensal | IGU-05/06/07/10, CON-04, CON-41, RED-01/02/03/05 |
 | RF-16 | Mostrar cuenta, propina, total y pago de cada uno | IGU-01, CON-07, CTR-01/02/03, SES-05/06/07/08/09, RED-04 |
 | RF-17 | Volver al menú tras cada resultado | SES-02 (se puede repartir otra cuenta) |
 | RF-18 | Mostrar cuántas cuentas se repartieron y salir | SES-01/02/03/04/06, IGU-50, CTR-04 |
@@ -313,16 +315,18 @@ Desde la carpeta `api/`, con Python 3.9 o superior (se usó 3.12):
 
 ```
 python servidor_propinas.py                  # levanta la API en http://127.0.0.1:8000
-python -m unittest test_api_propinas -v      # suite completa (84 casos)
-python analisis_de_mutantes.py               # 28 mutantes
+python -m unittest test_api_propinas -v      # suite completa (86 casos)
+python analisis_de_mutantes.py               # 31 mutantes
 ```
+
+La misma API y la misma suite están en el cuaderno `Entregable2_API_Propinas.ipynb` (formato acordado para la Tarea 2), que se ejecuta de arriba abajo y se regenera con `python generar_notebook.py`.
 
 Las pruebas arrancan su propio servidor en un puerto libre, por lo que no hace falta tener la API encendida.
 
 ## 10. Conclusiones y limitaciones
 
 - La API cumple los requisitos de cálculo, validación, redondeo y sesión (RF-03 a RF-18), y la suite lo comprueba con importes calculados a mano y con un oráculo independiente.
-- La suite es eficaz: detecta los 28 defectos introducidos y encontró un defecto real que no se había previsto (DEF-001).
+- La suite es eficaz: detecta los 31 defectos introducidos y encontró un defecto real que no se había previsto (DEF-001).
 - Los supuestos A-01 a A-10 del Plan de Pruebas (en especial el redondeo mitad hacia arriba) no vienen del modelo verbal y conviene confirmarlos con el docente.
 - No se probaron autenticación ni autorización (el modelo verbal no define usuarios), ni carga y estrés; solo se verifica un umbral de 1 segundo por petición como señal de rendimiento.
 - La interfaz de consola no se probó: no se contó con su código. Sus casos manuales (CC-01 a CC-16) están diseñados en el Plan de Pruebas.

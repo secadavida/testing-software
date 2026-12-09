@@ -79,21 +79,20 @@ def construir_md():
 
 ### 1.1 Propósito y tecnología
 
-La API del proyecto 14 expone por HTTP/JSON la lógica de negocio de la aplicación **Propinas y división de cuenta**: calcular la propina, repartir una cuenta entre los comensales (en partes iguales o según el consumo de cada uno), redondear a dos decimales y llevar la cuenta de los repartos de la sesión. Se desarrolló siguiendo la guía de la Sesión 10: **solo biblioteca estándar de Python** (`http.server` para el servidor, `json` y `decimal` para los datos, `unittest` y `urllib` para las pruebas), sin instalar dependencias.
+La API del proyecto 14 expone por HTTP/JSON la lógica de negocio de la aplicación **Propinas y división de cuenta**: calcular la propina, repartir una cuenta entre los comensales (en partes iguales o según el consumo de cada uno), redondear a dos decimales y llevar la cuenta de los repartos de la sesión. Implementa el **Contrato de la Fase 0** del grupo (rutas `/api/...`) y se desarrolló siguiendo la guía de la Sesión 10: **solo biblioteca estándar de Python** (`http.server` para el servidor, `json` y `decimal` para los datos, `unittest` y `urllib` para las pruebas), sin instalar dependencias.
 
 ### 1.2 Especificación
 
 | Método | Ruta | Qué hace | Respuestas |
 |---|---|---|---|
-| GET | `/propinas/opciones` | Porcentajes sugeridos (0, 10, 15, 20), rango personalizado (0–50) y rango de comensales (1–50) | 200 |
-| POST | `/repartos/iguales` | Reparte en partes iguales | 201 con `Location`, 400, 413 |
-| POST | `/repartos/consumo` | Reparte según el consumo de cada comensal | 201 con `Location`, 400, 413 |
-| GET | `/repartos` | Lista los repartos de la sesión | 200 |
-| GET | `/repartos/{{id}}` | Devuelve un reparto | 200, 404 |
-| GET | `/sesion` | Cuántas cuentas se repartieron en la sesión | 200 |
-| DELETE | `/sesion` | Inicia una sesión nueva | 204 |
+| POST | `/api/repartos/iguales` | Crea un reparto en partes iguales | 201 con `Location`, 400, 413 |
+| POST | `/api/repartos/consumo` | Crea un reparto según el consumo de cada comensal | 201 con `Location`, 400, 413 |
+| GET | `/api/repartos` | Lista los repartos de la sesión | 200 |
+| GET | `/api/repartos/{{id}}` | Devuelve un reparto | 200, 404 |
+| DELETE | `/api/repartos/{{id}}` | Elimina un reparto | 204 sin cuerpo, 404 |
+| GET | `/api/stats` | Cuántas cuentas se repartieron en la sesión | 200 |
 
-Cualquier otro método sobre una ruta conocida responde **405** con la cabecera `Allow`; una ruta desconocida responde **404**. Todo error tiene la forma `{{"error": "...", "campo": "..."}}`. El contrato completo está en `api/openapi.yaml` (OpenAPI 3.1).
+Cualquier otro método sobre una ruta conocida responde **405** con la cabecera `Allow`; una ruta desconocida responde **404**. Todo error tiene la forma `{{"error": "mensaje"}}`. El contrato completo está en `api/openapi.yaml` (OpenAPI 3.1).
 
 ### 1.3 Reglas de los datos
 
@@ -102,7 +101,7 @@ Cualquier otro método sobre una ruta conocida responde **405** con la cabecera 
 | `cuenta` y cada elemento de `consumos` | Número mayor que cero (mínimo 0.01 al redondear) y no mayor que 1 000 000 000 |
 | `comensales` | Entero entre 1 y 50 |
 | `consumos` | Lista de 1 a 50 números; el elemento *i* es el consumo del comensal *i* |
-| `porcentaje_propina` | Número entre 0 y 50 (0, 10, 15 y 20 son las opciones sugeridas) |
+| `porcentaje` | Número entre 0 y 50 (0, 10, 15 y 20 son las opciones ofrecidas) |
 | Redondeo | Dos decimales, mitad hacia arriba. La diferencia de redondeo se suma o resta al pago del primer comensal |
 | Cuerpo de la petición | JSON válido que sea un objeto, de máximo 64 KB |
 
@@ -110,16 +109,14 @@ Los campos adicionales se ignoran: el cliente no puede imponer `id`, `total` ni 
 
 ### 1.4 Ejemplo
 
-Petición `POST /repartos/iguales` con `{{"cuenta": 100, "porcentaje_propina": 10, "comensales": 3}}`. Respuesta **201** con la cabecera `Location: /repartos/1`:
+Petición `POST /api/repartos/iguales` con `{{"cuenta": 100, "porcentaje": 10, "comensales": 3}}`. Respuesta **201** con la cabecera `Location: /api/repartos/1`:
 
 ```
-{{"id": 1, "tipo": "iguales", "cuenta": 100.0, "porcentaje_propina": 10.0, "propina": 10.0,
- "total": 110.0, "comensales": 3,
- "pagos": [{{"comensal": 1, "pago": 36.66}}, {{"comensal": 2, "pago": 36.67}}, {{"comensal": 3, "pago": 36.67}}],
- "ajuste_redondeo": -0.01}}
+{{"id": 1, "tipo": "iguales", "cuenta": 100.0, "porcentaje": 10.0, "propina": 10.0, "total": 110.0,
+ "pagos": [36.66, 36.67, 36.67], "comensales": 3}}
 ```
 
-Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de −0.01 se resta al primer comensal (RF-15).
+Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de −0.01 se resta al primer comensal (RF-15). En el reparto por consumo la respuesta incluye además la lista `consumos`.
 
 ## 2. Decisiones de diseño
 
@@ -157,7 +154,7 @@ Cada comensal paga 110 ÷ 3 = 36.67; como 36.67 × 3 = 110.01, la diferencia de 
 | Seguridad (OWASP API 2023) | Asignación masiva (API3), consumo de recursos (API4), mensajes de error (API8) | SEG-01 a SEG-06, HTT-06 a HTT-12 |
 | *Fuzzing* con semilla fija | 300 combinaciones aleatorias de tipos y valores: nunca debe haber un 5xx | SEG-04 |
 | Propiedades de los métodos | GET seguro e idempotente, POST no idempotente, DELETE idempotente | PRO-01 a PRO-04 |
-| Análisis de mutantes | 28 defectos introducidos a propósito | sección 6 |
+| Análisis de mutantes | 31 defectos introducidos a propósito | sección 6 |
 
 ## 4. Casos de prueba automatizados
 
@@ -174,7 +171,7 @@ La suite tiene **{total} casos** ({por_grupo}). Varios casos recorren tablas de 
 | Estabilidad | 12 ejecuciones consecutivas sin intermitencias, de unos 6 segundos cada una |
 | Casos aleatorios con oráculo independiente | 150 (partes iguales) + 150 (consumo) |
 | Casos de *fuzzing* | 300, ninguno con respuesta 5xx |
-| Mutantes detectados | 28 de 28 |
+| Mutantes detectados | 31 de 31 |
 | Requisitos con caso automatizado | 17 de 18 (RF-01, el menú de la consola, solo se prueba por consola) |
 | Defectos encontrados | 1 (DEF-001, corregido y verificado) |
 
@@ -193,7 +190,7 @@ En el primer análisis sobrevivió un mutante: aceptar una cuenta de 0 quedaba o
 | ID | DEF-001 |
 | Título | Las respuestas 405 y 413 se pierden: el cliente recibe "conexión abortada" en vez del código de estado |
 | Detectado por | HTT-12 (cuerpo de 65 537 bytes) y, de forma intermitente, CTR-05 y HTT-02 (`PATCH` o `PUT` con cuerpo sobre una ruta que no lo usa) |
-| Pasos para reproducir | Enviar `POST /repartos/iguales` con 65 537 bytes, o `PATCH /sesion` con `{{"x": 1}}`, y leer la respuesta (falla en algunas ejecuciones) |
+| Pasos para reproducir | Enviar `POST /api/repartos/iguales` con 65 537 bytes, o `PATCH /api/stats` con `{{"x": 1}}`, y leer la respuesta (falla en algunas ejecuciones) |
 | Resultado esperado | `405` o `413` con su cuerpo JSON de error |
 | Resultado real | `ConnectionAbortedError [WinError 10053]` en el cliente |
 | Causa raíz | El servidor respondía y cerraba la conexión sin leer el cuerpo que el cliente aún enviaba; el sistema operativo reinicia la conexión y la respuesta no llega |
@@ -218,6 +215,8 @@ python -m unittest test_api_propinas -v      # suite completa ({total} casos)
 python analisis_de_mutantes.py               # {len(am.MUTANTES)} mutantes
 ```
 
+La misma API y la misma suite están en el cuaderno `Entregable2_API_Propinas.ipynb` (formato acordado para la Tarea 2), que se ejecuta de arriba abajo y se regenera con `python generar_notebook.py`.
+
 Las pruebas arrancan su propio servidor en un puerto libre, por lo que no hace falta tener la API encendida.
 
 ## 10. Conclusiones y limitaciones
@@ -232,7 +231,7 @@ Las pruebas arrancan su propio servidor en un puerto libre, por lo que no hace f
 
 RESUMEN = """Este informe documenta el Entregable 2 del proyecto 14, <b>Propinas y división de cuenta</b>: una API HTTP/JSON que expone la lógica de la aplicación (propina, reparto en partes iguales o según consumo, redondeo a dos decimales y contador de la sesión) y la suite automatizada con que se probó, construida con la biblioteca estándar de Python siguiendo la guía de la Sesión 10.
 
-Las pruebas aplican partición de equivalencia, análisis de valores límite, tabla de decisión y transición de estados, además de pruebas de contrato, de seguridad (OWASP API 2023), de propiedades de los métodos HTTP, un oráculo de cálculo independiente y <i>fuzzing</i> con semilla fija. Durante el ciclo actual se validó el 100 % de la suite (84 casos exitosos, estables en 12 ejecuciones consecutivas), se detectaron los 28 mutantes introducidos a propósito y se cubrieron 17 de los 18 requisitos funcionales. Las pruebas encontraron un defecto real (DEF-001, respuestas 405 y 413 perdidas por conexión abortada), ya corregido y verificado."""
+Las pruebas aplican partición de equivalencia, análisis de valores límite, tabla de decisión y transición de estados, además de pruebas de contrato, de seguridad (OWASP API 2023), de propiedades de los métodos HTTP, un oráculo de cálculo independiente y <i>fuzzing</i> con semilla fija. Durante el ciclo actual se validó el 100 % de la suite (86 casos exitosos, estables en 12 ejecuciones consecutivas), se detectaron los 31 mutantes introducidos a propósito y se cubrieron 17 de los 18 requisitos funcionales. Las pruebas encontraron un defecto real (DEF-001, respuestas 405 y 413 perdidas por conexión abortada), ya corregido y verificado."""
 
 
 def main():

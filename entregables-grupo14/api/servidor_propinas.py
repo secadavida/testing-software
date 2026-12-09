@@ -1,23 +1,20 @@
-"""API de "Propinas y división de cuenta" (Grupo 14).
+"""API de "Propinas y división de cuenta" (Grupo 14), según el Contrato de la Fase 0.
 
-Expone por HTTP/JSON la misma lógica de negocio que la aplicación de consola descrita
-en el modelo verbal del proyecto (RF-03 a RF-18). Usa solo la biblioteca estándar, igual que
-la API de práctica de la guía de la Sesión 10: http.server para el servidor y json para los datos.
+Expone por HTTP/JSON la misma lógica de negocio que la aplicación de consola descrita en el modelo verbal
+del proyecto (RF-03 a RF-18). Usa solo la biblioteca estándar, igual que la API de práctica de la guía de la
+Sesión 10: http.server para el servidor y json para los datos.
 
-Especificación resumida (la versión completa está en README.md):
+| Método | Ruta                      | Qué hace                              | Éxito                   |
+|--------|---------------------------|---------------------------------------|-------------------------|
+| POST   | /api/repartos/iguales     | Crea un reparto en partes iguales     | 201 + Location          |
+| POST   | /api/repartos/consumo     | Crea un reparto según consumo         | 201 + Location          |
+| GET    | /api/repartos             | Lista los repartos (ordenados por id) | 200                     |
+| GET    | /api/repartos/{id}        | Devuelve un reparto                   | 200                     |
+| DELETE | /api/repartos/{id}        | Elimina un reparto                    | 204 sin cuerpo          |
+| GET    | /api/stats                | Cuentas repartidas en la sesión       | 200                     |
 
-| Método | Ruta                 | Qué hace                                         | Respuestas            |
-|--------|----------------------|--------------------------------------------------|-----------------------|
-| GET    | /propinas/opciones   | Porcentajes ofrecidos y límites de los datos     | 200                   |
-| POST   | /repartos/iguales    | Reparte en partes iguales                        | 201 (+Location), 400  |
-| POST   | /repartos/consumo    | Reparte según el consumo de cada comensal        | 201 (+Location), 400  |
-| GET    | /repartos            | Lista los repartos de la sesión                  | 200                   |
-| GET    | /repartos/{id}       | Devuelve un reparto                              | 200, 404              |
-| GET    | /sesion              | Cuántas cuentas se repartieron en la sesión      | 200                   |
-| DELETE | /sesion              | Inicia una sesión nueva (borra los repartos)     | 204                   |
-
-Otros códigos: 404 ruta desconocida, 405 método no permitido (con cabecera Allow),
-413 cuerpo demasiado grande.
+Errores: 400 (validación o JSON mal formado), 404 (ruta o id inexistente), 405 + Allow (método no permitido),
+413 (cuerpo mayor que 64 KB; añadido por la API, ver README).
 """
 import json
 import re
@@ -26,15 +23,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # ----------------------------------------------------------------------------
-# Reglas de negocio (modelo verbal del proyecto)
+# Reglas de negocio (modelo verbal y contrato)
 # ----------------------------------------------------------------------------
-PORCENTAJES_SUGERIDOS = [0, 10, 15, 20]      # RF-08
 PORCENTAJE_MINIMO = Decimal(0)               # RF-09
 PORCENTAJE_MAXIMO = Decimal(50)              # RF-09
 COMENSALES_MINIMO = 1                        # RF-06
 COMENSALES_MAXIMO = 50                       # RF-06
-# Supuesto de la API (no está en el modelo verbal): tope por valor para evitar desbordes
-# y consumo ilimitado de recursos (OWASP API4:2023).
+# Añadidos de la API (no están en el contrato): tope por valor, para evitar desbordes y consumo ilimitado
+# de recursos (OWASP API4:2023), y tamaño máximo del cuerpo.
 VALOR_MAXIMO = Decimal(1_000_000_000)
 TAMANO_MAXIMO_CUERPO = 64 * 1024             # bytes
 
@@ -42,12 +38,7 @@ CENTAVO = Decimal("0.01")
 
 
 class ErrorDeValidacion(Exception):
-    """Dato de entrada inválido; se traduce en una respuesta 400."""
-
-    def __init__(self, mensaje, campo=None):
-        super().__init__(mensaje)
-        self.mensaje = mensaje
-        self.campo = campo
+    """Dato de entrada inválido; se traduce en una respuesta 400 con {"error": mensaje}."""
 
 
 def redondear(valor):
@@ -63,67 +54,50 @@ def _es_numero(valor):
 def validar_dinero(valor, campo):
     """RF-04: la cuenta y cada consumo deben ser números mayores que cero."""
     if not _es_numero(valor):
-        raise ErrorDeValidacion(f"'{campo}' debe ser un número.", campo)
+        raise ErrorDeValidacion(f"'{campo}' debe ser un número.")
     valor = Decimal(valor)
     if valor <= 0:
-        raise ErrorDeValidacion(f"'{campo}' debe ser mayor que cero.", campo)
+        raise ErrorDeValidacion(f"'{campo}' debe ser mayor que cero.")
     if valor > VALOR_MAXIMO:
-        raise ErrorDeValidacion(f"'{campo}' no puede superar {VALOR_MAXIMO}.", campo)
+        raise ErrorDeValidacion(f"'{campo}' no puede superar {VALOR_MAXIMO}.")
     redondeado = redondear(valor)
     if redondeado <= 0:
-        raise ErrorDeValidacion(f"'{campo}' debe ser al menos 0.01 al redondear a dos decimales.", campo)
+        raise ErrorDeValidacion(f"'{campo}' debe ser al menos 0.01 al redondear a dos decimales.")
     return redondeado
 
 
 def validar_comensales(valor):
     """RF-06: número entero entre 1 y 50."""
     if not isinstance(valor, int) or isinstance(valor, bool):
-        raise ErrorDeValidacion("'comensales' debe ser un número entero.", "comensales")
+        raise ErrorDeValidacion("'comensales' debe ser un número entero.")
     if not COMENSALES_MINIMO <= valor <= COMENSALES_MAXIMO:
-        raise ErrorDeValidacion(
-            f"'comensales' debe estar entre {COMENSALES_MINIMO} y {COMENSALES_MAXIMO}.", "comensales")
+        raise ErrorDeValidacion(f"'comensales' debe estar entre {COMENSALES_MINIMO} y {COMENSALES_MAXIMO}.")
     return valor
 
 
 def validar_porcentaje(valor):
     """RF-08 y RF-09: 0, 10, 15 o 20, o un valor personalizado entre 0 y 50."""
     if not _es_numero(valor):
-        raise ErrorDeValidacion("'porcentaje_propina' debe ser un número.", "porcentaje_propina")
+        raise ErrorDeValidacion("'porcentaje' debe ser un número.")
     valor = Decimal(valor)
     if not PORCENTAJE_MINIMO <= valor <= PORCENTAJE_MAXIMO:
-        raise ErrorDeValidacion(
-            f"'porcentaje_propina' debe estar entre {PORCENTAJE_MINIMO} y {PORCENTAJE_MAXIMO}.",
-            "porcentaje_propina")
+        raise ErrorDeValidacion(f"'porcentaje' debe estar entre {PORCENTAJE_MINIMO} y {PORCENTAJE_MAXIMO}.")
     return valor
 
 
 def validar_consumos(valor):
     """RF-05 y RF-07: entre 1 y 50 consumos; cada uno es dinero válido."""
     if not isinstance(valor, list):
-        raise ErrorDeValidacion("'consumos' debe ser una lista de números.", "consumos")
+        raise ErrorDeValidacion("'consumos' debe ser una lista de números.")
     if not COMENSALES_MINIMO <= len(valor) <= COMENSALES_MAXIMO:
         raise ErrorDeValidacion(
-            f"'consumos' debe tener entre {COMENSALES_MINIMO} y {COMENSALES_MAXIMO} elementos "
-            "(uno por comensal).", "consumos")
+            f"'consumos' debe tener entre {COMENSALES_MINIMO} y {COMENSALES_MAXIMO} elementos (uno por comensal).")
     return [validar_dinero(c, f"consumos[{i}]") for i, c in enumerate(valor)]
 
 
-def _como_numero(decimal):
+def _numero(decimal):
     """Convierte un Decimal de dos decimales a número JSON (float exacto para estos rangos)."""
     return float(decimal)
-
-
-def _resultado(tipo, cuenta, porcentaje, propina, total, pagos, ajuste):
-    return {
-        "tipo": tipo,
-        "cuenta": _como_numero(cuenta),
-        "porcentaje_propina": _como_numero(porcentaje),
-        "propina": _como_numero(propina),
-        "total": _como_numero(total),
-        "comensales": len(pagos),
-        "pagos": [{"comensal": i, "pago": _como_numero(p)} for i, p in enumerate(pagos, start=1)],
-        "ajuste_redondeo": _como_numero(ajuste),
-    }
 
 
 def repartir_iguales(cuenta, porcentaje, comensales):
@@ -134,9 +108,10 @@ def repartir_iguales(cuenta, porcentaje, comensales):
     propina = redondear(cuenta * porcentaje / 100)
     total = cuenta + propina
     pagos = [redondear(total / comensales)] * comensales
-    ajuste = total - sum(pagos)            # RF-15: diferencia por redondeo
-    pagos[0] += ajuste                     # ... se suma o resta al primer comensal
-    return _resultado("iguales", cuenta, porcentaje, propina, total, pagos, ajuste)
+    pagos[0] += total - sum(pagos)         # RF-15: la diferencia por redondeo va al primer comensal
+    return {"tipo": "iguales", "cuenta": _numero(cuenta), "porcentaje": _numero(porcentaje),
+            "propina": _numero(propina), "total": _numero(total),
+            "pagos": [_numero(p) for p in pagos], "comensales": comensales}
 
 
 def repartir_por_consumo(consumos, porcentaje):
@@ -147,9 +122,11 @@ def repartir_por_consumo(consumos, porcentaje):
     propina = redondear(cuenta * porcentaje / 100)                      # RF-10
     total = cuenta + propina
     pagos = [redondear(c + c * porcentaje / 100) for c in consumos]     # RF-13
-    ajuste = total - sum(pagos)                                         # RF-15
-    pagos[0] += ajuste
-    return _resultado("consumo", cuenta, porcentaje, propina, total, pagos, ajuste)
+    pagos[0] += total - sum(pagos)                                      # RF-15
+    return {"tipo": "consumo", "cuenta": _numero(cuenta), "porcentaje": _numero(porcentaje),
+            "propina": _numero(propina), "total": _numero(total),
+            "pagos": [_numero(p) for p in pagos], "comensales": len(consumos),
+            "consumos": [_numero(c) for c in consumos]}
 
 
 # ----------------------------------------------------------------------------
@@ -171,6 +148,7 @@ def _registrar(resultado):
     with _candado:
         ident = _datos["siguiente_id"]
         _datos["siguiente_id"] += 1
+        # El id lo asigna siempre el servidor; el primer campo del reparto.
         reparto = {"id": ident, **resultado}
         _datos["repartos"][ident] = reparto
     return reparto
@@ -184,14 +162,8 @@ def _rechazar_constante(nombre):
 # Servidor HTTP
 # ----------------------------------------------------------------------------
 class ManejadorPropinas(BaseHTTPRequestHandler):
-    PERMITIDOS = {
-        "opciones": "GET",
-        "iguales": "POST",
-        "consumo": "POST",
-        "coleccion": "GET",
-        "reparto": "GET",
-        "sesion": "GET, DELETE",
-    }
+    PERMITIDOS = {"iguales": "POST", "consumo": "POST", "coleccion": "GET",
+                  "reparto": "GET, DELETE", "stats": "GET"}
 
     def log_message(self, formato, *args):
         pass  # sin registro por petición
@@ -209,11 +181,8 @@ class ManejadorPropinas(BaseHTTPRequestHandler):
         if cuerpo:
             self.wfile.write(cuerpo)
 
-    def _error(self, estado, mensaje, campo=None, cabeceras=None):
-        cuerpo = {"error": mensaje}
-        if campo:
-            cuerpo["campo"] = campo
-        self._responder(estado, cuerpo, cabeceras)
+    def _error(self, estado, mensaje, cabeceras=None):
+        self._responder(estado, {"error": mensaje}, cabeceras)
 
     def _descartar_cuerpo(self):
         """Lee y tira el cuerpo que el cliente ya está enviando (hasta un tope), sin interpretarlo.
@@ -252,11 +221,11 @@ class ManejadorPropinas(BaseHTTPRequestHandler):
 
     def _ruta(self):
         ruta = self.path.split("?")[0].rstrip("/") or "/"
-        fijas = {"/propinas/opciones": "opciones", "/repartos/iguales": "iguales",
-                 "/repartos/consumo": "consumo", "/repartos": "coleccion", "/sesion": "sesion"}
+        fijas = {"/api/repartos/iguales": "iguales", "/api/repartos/consumo": "consumo",
+                 "/api/repartos": "coleccion", "/api/stats": "stats"}
         if ruta in fijas:
             return fijas[ruta], None
-        coincidencia = re.fullmatch(r"/repartos/(\d+)", ruta)
+        coincidencia = re.fullmatch(r"/api/repartos/(\d+)", ruta)
         if coincidencia:
             return "reparto", int(coincidencia.group(1))
         return None, None
@@ -269,7 +238,7 @@ class ManejadorPropinas(BaseHTTPRequestHandler):
             return self._error(404, "Ruta no encontrada.")
         permitidos = self.PERMITIDOS[tipo]
         if metodo not in permitidos.split(", "):
-            return self._error(405, "Método no permitido en esta ruta.", cabeceras={"Allow": permitidos})
+            return self._error(405, "Método no permitido en esta ruta.", {"Allow": permitidos})
         return getattr(self, f"_{metodo.lower()}_{tipo}")(ident)
 
     # ---------- manejadores por método HTTP ----------
@@ -289,13 +258,6 @@ class ManejadorPropinas(BaseHTTPRequestHandler):
         self._despachar("DELETE")
 
     # ---------- operaciones ----------
-    def _get_opciones(self, _):
-        self._responder(200, {
-            "porcentajes_sugeridos": PORCENTAJES_SUGERIDOS,
-            "porcentaje_personalizado": {"minimo": int(PORCENTAJE_MINIMO), "maximo": int(PORCENTAJE_MAXIMO)},
-            "comensales": {"minimo": COMENSALES_MINIMO, "maximo": COMENSALES_MAXIMO},
-        })
-
     def _crear(self, funcion):
         cuerpo, problema = self._leer_json()
         if problema:
@@ -305,17 +267,16 @@ class ManejadorPropinas(BaseHTTPRequestHandler):
         try:
             resultado = funcion(cuerpo)
         except ErrorDeValidacion as error:
-            return self._error(400, error.mensaje, error.campo)
+            return self._error(400, str(error))
         reparto = _registrar(resultado)
-        self._responder(201, reparto, {"Location": f"/repartos/{reparto['id']}"})
+        self._responder(201, reparto, {"Location": f"/api/repartos/{reparto['id']}"})
 
     def _post_iguales(self, _):
         # .get(): un campo ausente llega como None y la validación lo rechaza como "no es número".
-        self._crear(lambda c: repartir_iguales(c.get("cuenta"), c.get("porcentaje_propina"),
-                                               c.get("comensales")))
+        self._crear(lambda c: repartir_iguales(c.get("cuenta"), c.get("porcentaje"), c.get("comensales")))
 
     def _post_consumo(self, _):
-        self._crear(lambda c: repartir_por_consumo(c.get("consumos"), c.get("porcentaje_propina")))
+        self._crear(lambda c: repartir_por_consumo(c.get("consumos"), c.get("porcentaje")))
 
     def _get_coleccion(self, _):
         with _candado:
@@ -329,14 +290,17 @@ class ManejadorPropinas(BaseHTTPRequestHandler):
             return self._error(404, "Reparto no encontrado.")
         self._responder(200, reparto)
 
-    def _get_sesion(self, _):
+    def _delete_reparto(self, ident):
+        with _candado:
+            existia = _datos["repartos"].pop(ident, None) is not None
+        if not existia:
+            return self._error(404, "Reparto no encontrado.")
+        self._responder(204)
+
+    def _get_stats(self, _):
         with _candado:
             cantidad = len(_datos["repartos"])
         self._responder(200, {"cuentas_repartidas": cantidad})   # RF-18
-
-    def _delete_sesion(self, _):
-        reiniciar_datos()
-        self._responder(204)
 
 
 def iniciar_servidor(puerto=0, host="127.0.0.1"):
