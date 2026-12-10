@@ -1,6 +1,6 @@
 # Contrato API Fase 0 — Propinas y división de cuenta
 
-Fuentes: PDF Grupo 14 (RF-01–RF-18), Sesión 10 (convenciones HTTP), PRD Fase 0, `old-reference/src/propinas_api.py` (solo referencia). Congelado para Parte 2 (servidor) y Parte 3 (pruebas).
+Fuentes: PDF Grupo 14 (RF-01–RF-18), Sesión 10 (convenciones HTTP), PRD Fase 0. Congelado para Parte 2 (servidor) y Parte 3 (pruebas).
 
 Base: `http://127.0.0.1:<puerto>`. Formato: JSON. `Content-Type: application/json; charset=utf-8` en toda respuesta con cuerpo.
 

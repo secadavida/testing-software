@@ -1,1 +1,17 @@
-# Sin dependencias externas: solo biblioteca estándar. Requiere Python 3.9 o superior.
+# Requisitos del proyecto 14 — Propinas y división de cuenta (Grupo 14)
+#
+# La API y las pruebas usan SOLO la biblioteca estándar de Python 3.9 o superior.
+# No hay dependencias externas para ejecutar la suite ni el servidor.
+#
+#   python -m unittest test_api_propinas -v      (desde la carpeta api/)
+#   python analisis_de_mutantes.py
+#   python servidor_propinas.py
+#
+# Opcional, solo para el cuaderno Entregable1_Plan_de_Pruebas.ipynb:
+#   - jupyter (o Google Colab) para abrir y ejecutar el .ipynb
+#   - pandas  para mostrar las tablas con formato; si no está instalado,
+#             el cuaderno cae automáticamente a tablas de texto plano y
+#             funciona igual.
+#
+# Para instalar lo opcional:
+#   pip install jupyter pandas
